@@ -37,7 +37,7 @@ def scenario(pw, url, server):
     f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("350"); f.locator("[name=from]").fill("2026-11-01")
     f.locator("button[type=submit]").click()
     p.wait_for_selector("[data-preset]")
-    check("после первой работы: выбор графика (6 вариантов)", p.locator("[data-preset]").count() == 6)
+    check("после первой работы: выбор графика (7 вариантов)", p.locator("[data-preset]").count() == 7)
     p.click("#cancel-modal")
     p.click(".nav [data-nav=jobs] >> nth=0"); p.click("[data-rate]")
     f.locator("[name=from]").fill("2026-12-01"); f.locator("[name=cents]").fill("400"); f.locator("button[type=submit]").click()
