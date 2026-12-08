@@ -32,6 +32,14 @@ jobs:
           gradle-version: "8.10.2"
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon --stacktrace
+      - name: Check APK contents
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk" | grep "assets/" | tee assets.txt
+          for f in index.html app.js core.js pwa.js reminders.js style.css icon.svg; do
+            grep -q "assets/$f$" assets.txt || { echo "::error::$f missing in APK"; exit 1; }
+          done
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$apk" | head -3
       - name: Name APK
         run: |
           mkdir -p out
