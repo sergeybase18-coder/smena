@@ -21,8 +21,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      # Accepts the Android SDK licence (agreed by the owner on 08.12.2026) and installs the SDK.
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner ships the Android SDK (ANDROID_HOME); only the standard SDK licence is used,
+      # agreed by the owner on 08.12.2026. Preview/evaluation licences are not accepted.
+      - name: Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/licenses"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
