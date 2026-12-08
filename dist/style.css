@@ -17,3 +17,5 @@ dialog{border:1px solid var(--line);border-radius:22px;width:560px;max-width:cal
 
 #toast.show .toast-action{pointer-events:auto;cursor:pointer}
 @media(max-width:600px){.monthbar .filter{min-width:0;flex:0 1 150px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>.stat:nth-child(3):last-child{grid-column:1/-1}.stat strong{white-space:normal;overflow-wrap:anywhere}}
+.quick-picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.quick-picks button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;min-height:34px;font:inherit;font-size:13px;font-weight:600;color:inherit;cursor:pointer}.quick-picks button:active{background:#eff3ea}
+.form-grid>.field{align-content:start}

@@ -22,6 +22,11 @@ test('restore from file over damaged storage bypasses only the known damaged cop
   assert.match(app,/replacingCorrupt=previousRaw;[^]*finally\{replacingCorrupt=null;\}/);
   assert.match(app,/if\(rawCorrupt\)localStorage\.setItem\(key\(\)\+'\.damaged',rawCorrupt\)/);
 });
+test('no <datalist>: Android WebView shows it as a tiny popup with only matching items',()=>{
+  assert.doesNotMatch(app,/<datalist/);
+  assert.match(app,/data-pick-for=/);
+  assert.match(css,/\.form-grid>\.field\{align-content:start\}/);
+});
 test('new shift rate follows its start date until typed by hand',()=>{
   assert.match(app,/f\.elements\.start\.addEventListener\('input',\(\)=>\{if\(rateTouched\)return;try\{const rr=rateAt\(/);
 });
