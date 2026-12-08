@@ -36,6 +36,9 @@ def scenario(pw, url, server):
     check("первый запуск: сразу форма своей работы, без демо", p.evaluate("document.querySelector('#modal').open") and p.locator(".demo").count() == 0)
     f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("350"); f.locator("[name=from]").fill("2026-11-01")
     f.locator("button[type=submit]").click()
+    p.wait_for_selector("[data-preset]")
+    check("после первой работы: выбор графика (6 вариантов)", p.locator("[data-preset]").count() == 6)
+    p.click("#cancel-modal")
     p.click(".nav [data-nav=jobs] >> nth=0"); p.click("[data-rate]")
     f.locator("[name=from]").fill("2026-12-01"); f.locator("[name=cents]").fill("400"); f.locator("button[type=submit]").click()
 
@@ -67,7 +70,7 @@ def scenario(pw, url, server):
     f.locator("[name=period]").fill("2026-11"); f.locator("[name=date]").fill("2026-12-05"); f.locator("[name=amount]").fill("5000")
     f.locator("button[type=submit]").click(); p.wait_for_timeout(150)
     txt = p.locator(".money-stats").inner_text().replace(" ", " ").replace("\n", " | ")
-    check("ноябрь: заработано 5 390 ₽, получено 5 000 ₽, остаток 390 ₽", "5 390 ₽" in txt and "Осталось получить | 390 ₽" in txt, txt)
+    check("ноябрь: начислено 5 390 ₽, НДФЛ 13 % → на руки 4 689 ₽, выплачено 5 000 ₽ → получено вперёд 311 ₽", "5 390 ₽" in txt and "Получено вперёд | 311 ₽" in txt, txt)
 
     p.click("[data-tab=payments]"); p.click("tr[data-payment]"); p.click("#delete-record")
     p.locator("#modal-form button[type=submit]").click(); p.click("#undo-action"); p.wait_for_timeout(150)

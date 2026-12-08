@@ -1,0 +1,59 @@
+// Features from store reviews (08.12.2026): income tax, paydays, native alarm schedule.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {summary,validate,emptyData} from '../dist/core.js';
+const s=(x={})=>({id:'s',jobId:'j',label:'Смена',start:'2027-01-15T08:00',end:'2027-01-15T18:00',breakMinutes:0,rateCents:40000,rateMode:'hour',status:'done',...x});
+const data=(job={})=>({...emptyData(),jobs:[{id:'j',name:'Завод',color:'#376bda',rates:[{from:'2020-01-01',mode:'hour',cents:40000}],...job}]});
+
+test('НДФЛ 13 %: remaining compares money on the card with net pay',()=>{
+  const d=data({taxBps:1300});d.shifts=[s()];d.payments=[{id:'p',jobId:'j',date:'2027-02-05',period:'2027-01',amountCents:300000}];
+  const r=summary(d,'2027-01');
+  assert.equal(r.earned,400000);assert.equal(r.tax,52000);assert.equal(r.net,348000);assert.equal(r.remaining,48000);
+});
+test('tax is counted in whole rubles',()=>{
+  const d=data({taxBps:1300});d.shifts=[s({rateMode:'shift',rateCents:100150})];
+  assert.equal(summary(d,'2027-01').tax,13000);
+});
+test('bonuses are taxed, deductions lower the base; no tax below zero',()=>{
+  const d=data({taxBps:1300});d.shifts=[s()];d.adjustments=[{id:'a',jobId:'j',period:'2027-01',amountCents:100000}];
+  assert.equal(summary(d,'2027-01').tax,65000);
+  d.adjustments=[{id:'a',jobId:'j',period:'2027-01',amountCents:-900000}];
+  assert.equal(summary(d,'2027-01').tax,0);
+});
+test('jobs without a tax keep the previous result',()=>{
+  const d=data();d.shifts=[s()];const r=summary(d,'2027-01');
+  assert.equal(r.tax,0);assert.equal(r.net,400000);assert.equal(r.remaining,400000);
+});
+test('each job uses its own tax; forecast on hand includes plans',()=>{
+  const d=data({taxBps:1300});d.jobs.push({id:'k',name:'Подработка',color:'#d63b3b',rates:[{from:'2020-01-01',mode:'hour',cents:40000}],taxBps:0});
+  d.shifts=[s(),s({id:'t',jobId:'k',start:'2027-01-16T08:00',end:'2027-01-16T18:00'}),s({id:'u',status:'plan',start:'2027-01-20T08:00',end:'2027-01-20T18:00'})];
+  const r=summary(d,'2027-01');
+  assert.equal(r.tax,52000);assert.equal(r.forecast,1200000);assert.equal(r.forecastNet,1200000-104000);
+  assert.equal(summary(d,'2027-01','k').tax,0);
+});
+test('tax and paydays are validated',()=>{
+  assert.throws(()=>validate(data({taxBps:10001})));
+  assert.throws(()=>validate(data({paydays:[{day:32,label:'Аванс'}]})));
+  assert.throws(()=>validate(data({paydays:[{day:5,label:''}]})));
+  const ok=data({taxBps:1300,paydays:[{day:20,label:'Аванс'},{day:5,label:'Зарплата'}]});
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(ok))).jobs[0].paydays,ok.jobs[0].paydays);
+});
+test('Android schedule: future plans only, lead applied by the app, paydays passed; demo never overwrites',async()=>{
+  const sent=[];globalThis.Android={scheduleAlarms:j=>sent.push(JSON.parse(j))};
+  const {syncNative}=await import('../dist/pwa.js');
+  const far=new Date(Date.now()+3*86400000),iso=x=>new Date(x-x.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  const end=new Date(far.getTime()+8*3600000);
+  const d=data({paydays:[{day:5,label:'Зарплата'}]});
+  d.shifts=[s({status:'plan',start:iso(far),end:iso(end)}),s({id:'old',status:'plan',start:'2025-01-15T08:00',end:'2025-01-15T18:00'}),s({id:'done',start:iso(far),end:iso(end),status:'done'})];
+  d.reminders={enabled:true,leadMinutes:60,sound:true,calendarAlarm:true};
+  syncNative(d,'demo');assert.equal(sent.length,0);
+  syncNative(d,'real');
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].alarms.map(a=>a.id),['s']);
+  assert.equal(sent[0].lead,60);assert.equal(sent[0].sound,true);
+  assert.deepEqual(sent[0].paydays,[{day:5,label:'Зарплата',job:''}]);
+  syncNative(d,'real');assert.equal(sent.length,1,'unchanged schedule is not sent again');
+  d.reminders.enabled=false;syncNative(d,'real');
+  assert.deepEqual(sent[1].alarms,[]);assert.equal(sent[1].shifts.length,1,'widget still gets the next shift');
+  delete globalThis.Android;
+});

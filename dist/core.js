@@ -147,8 +147,19 @@ export function summary(data, month, jobId='all') {
   }
   result.adjustments=data.adjustments.filter(x=>match(x)&&x.period===month).reduce((a,x)=>a+x.amountCents,0);
   result.paid=data.payments.filter(x=>match(x)&&x.period===month).reduce((a,x)=>a+x.amountCents,0);
-  result.remaining=result.earned+result.adjustments-result.paid;
+  // Income tax (НДФЛ) per job, in whole rubles: what reaches the card is gross minus tax.
+  const tax=(cents,j)=>Math.round(Math.max(0,cents)*(j?.taxBps||0)/1e6)*100;
+  result.tax=0;result.forecastTax=0;
+  for(const j of data.jobs.filter(j=>jobId==='all'||j.id===jobId)){
+    const done=data.shifts.filter(s=>s.jobId===j.id&&s.status==='done').reduce((a,s)=>a+(monthBreakdown(s).find(p=>p.month===month)?.cents||0),0);
+    const plan=data.shifts.filter(s=>s.jobId===j.id&&s.status==='plan').reduce((a,s)=>a+(monthBreakdown(s).find(p=>p.month===month)?.cents||0),0);
+    const adj=data.adjustments.filter(x=>x.jobId===j.id&&x.period===month).reduce((a,x)=>a+x.amountCents,0);
+    result.tax+=tax(done+adj,j);result.forecastTax+=tax(done+adj+plan,j);
+  }
+  result.net=result.earned+result.adjustments-result.tax;
+  result.remaining=result.net-result.paid;
   result.forecast+=result.earned+result.adjustments;
+  result.forecastNet=result.forecast-result.forecastTax;
   if(Object.values(result).some(v=>!Number.isSafeInteger(v)))throw Error('Итог периода слишком велик для точного расчёта');
   return result;
 }
@@ -175,6 +186,8 @@ export function validate(data) {
   for(const j of data.jobs){
     if(typeof j.name!=='string'||!j.name.trim()||j.name.length>150||!/^#[0-9a-f]{6}$/i.test(j.color)||!Array.isArray(j.rates)||!j.rates.length)throw Error('Проверьте данные работ');
     const dates=new Set();
+    if(j.taxBps!==undefined&&(!Number.isInteger(j.taxBps)||j.taxBps<0||j.taxBps>10000))throw Error('Налог: от 0 до 100%');
+    if(j.paydays!==undefined&&(!Array.isArray(j.paydays)||j.paydays.length>4||j.paydays.some(d=>!d||!Number.isInteger(d.day)||d.day<1||d.day>31||typeof d.label!=='string'||!d.label.trim()||d.label.length>40)))throw Error('Проверьте дни выплат');
     for(const r of j.rates){if(!dateOK(r.from)||dates.has(r.from)||!['hour','shift'].includes(r.mode)||!Number.isSafeInteger(r.cents)||r.cents<0||r.cents>1e12)throw Error('Проверьте историю ставок');dates.add(r.from);}
   }
   for(const x of [...data.shifts,...data.payments,...data.adjustments])if(!jobs.has(x.jobId))throw Error('Запись ссылается на отсутствующую работу');

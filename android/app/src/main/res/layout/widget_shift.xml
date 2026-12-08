@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/widget_bg">
+  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:text="Ближайшая смена" android:textColor="#C5EF6C" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+  <TextView android:id="@+id/widget_day" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+      android:text="Нет смен по плану" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+  <TextView android:id="@+id/widget_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+      android:text="" android:textColor="#E4E8DF" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"/>
+  <TextView android:id="@+id/widget_job" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+      android:text="" android:textColor="#9FAAA3" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

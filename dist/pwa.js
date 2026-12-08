@@ -7,7 +7,39 @@ const hosted=()=>!OFFLINE_BUNDLE&&!globalThis.Android&&/^https?:$/.test(location
 const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 let companion=null,registration=null,installOffer=null,audio=null,started=false,checking=false,updating=false,offlineState='Подготовка офлайн-копии';
 function cbutton(name,label){return `<button type="button" class="btn soft small" data-companion="${name}">${label}</button>`;}
+// Android app: the page hands its schedule to native alarms and the widget.
+const nativeApp=()=>typeof globalThis.Android?.scheduleAlarms==='function';
+let lastNative='';
+function nativeStatus(){try{return JSON.parse(globalThis.Android.status())||{};}catch{return {};}}
+export function syncNative(data,mode){
+  if(!nativeApp()||mode!=='real')return;
+  let r;try{r=reminderOptions(data.reminders);}catch{return;}
+  const now=Date.now(),jobs=Object.fromEntries(data.jobs.map(j=>[j.id,j])),byStart=(a,b)=>a.start.localeCompare(b.start);
+  const plan=data.shifts.filter(s=>s.status==='plan').sort(byStart);
+  const alarms=r.enabled?plan.filter(s=>Date.parse(s.start)-r.leadMinutes*60000>now).slice(0,40).map(s=>({id:s.id,start:s.start,label:s.label,job:jobs[s.jobId]?.name||''})):[];
+  const shifts=plan.filter(s=>Date.parse(s.end)>now).slice(0,20).map(s=>({id:s.id,start:s.start,end:s.end,label:s.label,job:jobs[s.jobId]?.name||''}));
+  const paydays=data.jobs.flatMap(j=>(j.paydays||[]).map(p=>({day:p.day,label:p.label,job:data.jobs.length>1?j.name:''})));
+  const payload=JSON.stringify({enabled:r.enabled,lead:r.leadMinutes,sound:r.sound,alarms,shifts,paydays});
+  if(payload===lastNative)return;lastNative=payload;
+  try{globalThis.Android.scheduleAlarms(payload);}catch{}
+}
+function nativeCard(data,mode){
+  const r=reminderOptions(data.reminders),st=nativeStatus(),next=reminderEvents(data).find(x=>x.at>Date.now());
+  const row=(title,text,name,label,ok)=>`<div class="setting-row"><div><strong>${title}</strong><p>${text}</p></div>${ok?'<span class="badge">Готово</span>':cbutton(name,label)}</div>`;
+  const maker=String(st.maker||'').toLowerCase(),strict=/xiaomi|redmi|poco|huawei|honor|oppo|realme|vivo|oneplus|meizu|samsung/.test(maker);
+  return `<section class="card companion-card"><div class="card-head"><h2>Будильник и виджет</h2></div><p class="section-note">Будильник «Смены» звонит, даже если приложение закрыто и экран заблокирован. После перезагрузки телефона расписание восстанавливается само.</p>`
+   +`<div class="setting-row"><div><strong>Сигнал перед сменой</strong><p>${r.enabled?`За ${r.leadMinutes} мин. · ${r.sound?'будильник со звуком':'только уведомление'}`:'Выключен'}${mode==='demo'?' · в примере сигналы не ставятся':''}</p>${next&&mode==='real'?`<p>Следующий: ${pe(new Date(next.at).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))} · ${pe(next.label)}</p>`:''}</div>${cbutton('settings','Настроить')}</div>`
+   +row('Уведомления',st.notifications?'Разрешены':'Не разрешены — без них сигнал не появится','n-notify','Разрешить',st.notifications)
+   +row('Точное время',st.exact?'Разрешено':'Не разрешено — сигнал может опоздать на несколько минут','n-exact','Разрешить',st.exact)
+   +(st.fullScreen===false?row('Будильник на весь экран','Не разрешено — при заблокированном экране будет только уведомление','n-full','Разрешить',false):'')
+   +row('Экономия батареи',st.battery?'Не мешает «Смене»':`Может заглушить будильник${strict?' — на телефонах '+pe(st.maker)+' это частая причина':''}. Также включите «Автозапуск», если он есть в настройках приложения`,'n-battery','Отключить',st.battery)
+   +`<div class="setting-row"><div><strong>Мелодия</strong><p>${pe(st.tone||'Стандартный сигнал')} · громкость как у будильника телефона</p></div>${cbutton('n-tone','Выбрать')}</div>`
+   +`<div class="setting-row"><div><strong>Проверка</strong><p>Нажмите и заблокируйте экран — через 15 секунд прозвенит</p></div>${cbutton('n-test','Проверить')}</div>`
+   +`<div class="setting-row"><div><strong>Виджет «Ближайшая смена»</strong><p>${st.pinWidget?'Добавится на главный экран':'Долгое нажатие на главном экране → Виджеты → «Смена»'}</p></div>${st.pinWidget?cbutton('n-widget','Добавить'):''}</div>`
+   +`<div class="setting-row"><div><strong>Календарь телефона</strong><p>Можно также выгрузить смены месяца в календарь.</p></div>${cbutton('calendar','В календарь')}</div></section>`;
+}
 export function companionCard(data,mode) {
+  if(nativeApp())return nativeCard(data,mode);
   const r=reminderOptions(data.reminders),next=reminderEvents(data).find(x=>x.at>Date.now());
   return `<section class="card companion-card"><div class="card-head"><h2>Напоминания и установка</h2><span class="badge" id="pwa-network"></span></div><p class="section-note"><b>Когда «Смена» открыта:</b> покажем напоминание и попробуем воспроизвести звук. Свёрнутую вкладку браузер может приостановить. При закрытом браузере этот сигнал не работает.</p><div class="setting-row"><div><strong>Напоминание о смене</strong><p>${r.enabled?`За ${r.leadMinutes} мин. · звук ${r.sound?'включён, проверьте после открытия':'выключен'}`:'Выключено'}${mode==='demo'?' · в демонстрации автоматические сигналы отключены':''}</p>${next?`<p>Следующее: ${pe(new Date(next.at).toLocaleString('ru-RU'))} · ${pe(next.label)}</p>`:''}</div>${cbutton('settings','Настроить')}</div><div class="setting-row"><div><strong>Уведомления браузера</strong><p id="pwa-permission"></p></div>${cbutton('permission','Разрешить')}</div><div class="setting-row"><div><strong>Звуковой сигнал</strong><p>Проверьте громкость. После открытия приложения браузеру может потребоваться нажатие этой кнопки.</p></div>${cbutton('test','Проверить звук')}</div><div class="setting-row"><div><strong>Когда браузер закрыт</strong><p>Выгрузите смены в календарь телефона и проверьте его напоминания. Поведение зависит от календаря и разрешений. После изменения графика повторите экспорт.</p></div>${cbutton('calendar','В календарь')}</div><div class="setting-row"><div><strong>Значок на экране</strong><p id="pwa-install"></p><p id="pwa-offline"></p></div>${cbutton('install','Установить')}</div><div class="setting-row" id="pwa-update" hidden><div><strong>Доступно обновление</strong><p>Сохраните открытую форму. Записи останутся на этом устройстве.</p></div>${cbutton('update','Обновить')}</div></section>`;
 }
@@ -20,9 +52,10 @@ function refreshCompanion() {
 }
 function settingsDialog() {
   const r=reminderOptions(companion.data.reminders);
-  companion.openModal('Напоминания о сменах',`<p class="modal-summary">Сигнал работает, пока приложение открыто и браузер его не приостановил. Для ночного пробуждения используйте системный будильник телефона. В демонстрации автоматические сигналы отключены.</p><div class="form-grid"><label class="field">Напоминания<select name="remindEnabled"><option value="no">Выключены</option><option value="yes" ${r.enabled?'selected':''}>Включены</option></select></label><label class="field">За сколько минут<input type="number" min="0" max="1440" step="1" name="lead" value="${r.leadMinutes}" required></label><label class="field">Звуковой сигнал<select name="remindSound"><option value="no">Выключен</option><option value="yes" ${r.sound?'selected':''}>Включён после проверки звука</option></select></label><label class="field">Напоминание в экспортируемом календаре<select name="calendarAlarm"><option value="no">Не добавлять</option><option value="yes" ${r.calendarAlarm?'selected':''}>Добавлять при включённых напоминаниях</option></select></label></div>`,fd=>{
+  const native=nativeApp();
+  companion.openModal('Напоминания о сменах',`<p class="modal-summary">${native?'Сигнал прозвенит за выбранное время до каждой запланированной смены — даже при закрытом приложении и заблокированном экране.':'Сигнал работает, пока приложение открыто и браузер его не приостановил. Для ночного пробуждения используйте системный будильник телефона.'} В примере с готовыми данными сигналы не ставятся.</p><div class="form-grid"><label class="field">Напоминания<select name="remindEnabled"><option value="no">Выключены</option><option value="yes" ${r.enabled?'selected':''}>Включены</option></select></label><label class="field">За сколько минут<input type="number" min="0" max="1440" step="1" name="lead" value="${r.leadMinutes}" required></label><label class="field">${native?'Как напомнить':'Звуковой сигнал'}<select name="remindSound"><option value="no">${native?'Только уведомление':'Выключен'}</option><option value="yes" ${r.sound?'selected':''}>${native?'Будильник со звуком':'Включён после проверки звука'}</option></select></label><label class="field">Напоминание в экспортируемом календаре<select name="calendarAlarm"><option value="no">Не добавлять</option><option value="yes" ${r.calendarAlarm?'selected':''}>Добавлять при включённых напоминаниях</option></select></label></div>`,fd=>{
     const next=reminderOptions({enabled:fd.get('remindEnabled')==='yes',leadMinutes:Number(fd.get('lead')),sound:fd.get('remindSound')==='yes',calendarAlarm:fd.get('calendarAlarm')==='yes'});
-    if(companion.commit(d=>d.reminders=next,'Настройки напоминаний сохранены')){pq('#modal').close();if(next.sound)tone();pollReminders();}
+    if(companion.commit(d=>d.reminders=next,'Настройки напоминаний сохранены')){pq('#modal').close();if(native){if(next.enabled&&!nativeStatus().notifications)globalThis.Android.requestNotifications();return;}if(next.sound)tone();pollReminders();}
   });
 }
 async function tone() {
@@ -35,6 +68,7 @@ function showReminder(items,test=false) {
   panel.innerHTML=`<strong>${test?'Проверка сигнала':'Напоминание о смене'}</strong>${items.map(x=>`<p>${pe(x.label)}${x.start?` · ${pe(new Date(x.start).toLocaleString('ru-RU'))}`:''}${x.late?' · время напоминания уже прошло':''}</p>`).join('')}<button type="button" class="btn soft small" id="dismiss-reminder">Понятно</button>`;pq('#dismiss-reminder').onclick=()=>panel.remove();
 }
 async function pollReminders() {
+  if(nativeApp())return; // the Android app rings natively; no second in-page signal
   if(checking||companion?.mode!=='real'||companion.corrupt)return;checking=true;
   const poll=async()=>{
     let current,seen;try{const raw=localStorage.getItem('smena.real.v1');if(!raw)return;current=validate(JSON.parse(raw));seen=JSON.parse(localStorage.getItem('smena.reminders.sent.v1')||'{}');if(!seen||Array.isArray(seen)||typeof seen!=='object')seen={};}catch{return;}
@@ -81,8 +115,13 @@ async function initCompanion() {
 export function wireCompanion(context) {
   companion=context;
   document.querySelectorAll('[data-companion]').forEach(button=>button.onclick=()=>{
-    const actions={settings:settingsDialog,permission,test:async()=>{showReminder([{label:'Тест: здесь появится ваша смена'}],true);await tone();},calendar:()=>context.exportCalendar(),install,update:updateApp};
+    const actions={settings:settingsDialog,permission,test:async()=>{showReminder([{label:'Тест: здесь появится ваша смена'}],true);await tone();},calendar:()=>context.exportCalendar(),install,update:updateApp,
+      'n-notify':()=>globalThis.Android.requestNotifications(),'n-exact':()=>globalThis.Android.openExactAlarmSettings(),'n-full':()=>globalThis.Android.openFullScreenSettings(),
+      'n-battery':()=>globalThis.Android.openBatterySettings(),'n-tone':()=>globalThis.Android.pickTone(),
+      'n-test':()=>{globalThis.Android.testAlarm();context.notify('Будильник прозвенит через 15 секунд. Можно заблокировать экран');},
+      'n-widget':()=>{if(!globalThis.Android.pinWidget())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена»');}};
     actions[button.dataset.companion]?.();
   });
+  syncNative(context.data,context.mode);
   refreshCompanion();if(!started){started=true;initCompanion();}
 }

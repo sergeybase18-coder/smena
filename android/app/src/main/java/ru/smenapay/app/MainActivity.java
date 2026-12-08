@@ -20,12 +20,13 @@ import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Local, offline WebView shell. No network permission. Not yet APK-tested. */
+/** Local, offline WebView shell. No network permission. Alarms, widget and sharing are native (see AlarmStore). */
 public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private String pendingExport;
-    private static final int EXPORT = 10, IMPORT = 11;
+    private static final int EXPORT = 10, IMPORT = 11, TONE = 12, NOTIFY_PERMISSION = 20;
+    private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -106,7 +107,25 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+        web.loadUrl(startUrl(getIntent()));
+    }
+    private String startUrl(Intent intent) {
+        String id = intent == null ? null : intent.getStringExtra("shiftId");
+        return id == null || id.isEmpty() ? HOME : HOME + "?shift=" + Uri.encode(id);
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getStringExtra("shiftId") != null) web.loadUrl(startUrl(intent));
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        // Permissions may have changed in system settings: let the page redraw its status rows.
+        if (web != null) web.evaluateJavascript("window.smenaNativeResumed && window.smenaNativeResumed()", null);
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        web.evaluateJavascript("window.smenaNativeResumed && window.smenaNativeResumed()", null);
     }
     private WebResourceResponse missing() {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
@@ -123,6 +142,94 @@ public class MainActivity extends Activity {
                 catch(Exception ex) { pendingExport = null; finished(false); }
             });
         }
+        /** Schedule from the page: alarms before planned shifts, paydays and widget data. */
+        @JavascriptInterface public void scheduleAlarms(String json) {
+            if (json == null || json.length() > 512 * 1024) return;
+            AlarmStore.save(getApplicationContext(), json);
+        }
+        @JavascriptInterface public String status() {
+            android.content.Context c = getApplicationContext();
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            android.os.PowerManager pm = c.getSystemService(android.os.PowerManager.class);
+            boolean notifications = nm != null && nm.areNotificationsEnabled();
+            boolean fullScreen = android.os.Build.VERSION.SDK_INT < 34 || (nm != null && nm.canUseFullScreenIntent());
+            boolean battery = pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
+            boolean pin = android.appwidget.AppWidgetManager.getInstance(c).isRequestPinAppWidgetSupported();
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                o.put("notifications", notifications).put("exact", AlarmStore.canExact(c)).put("fullScreen", fullScreen)
+                        .put("battery", battery).put("tone", AlarmStore.toneTitle(c)).put("pinWidget", pin)
+                        .put("maker", android.os.Build.MANUFACTURER);
+            } catch (Exception ignored) { }
+            return o.toString();
+        }
+        @JavascriptInterface public void requestNotifications() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        && !"denied".equals(AlarmStore.prefs(MainActivity.this).getString("notifyAsked", ""))) {
+                    AlarmStore.prefs(MainActivity.this).edit().putString("notifyAsked", "denied").apply();
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY_PERMISSION);
+                } else {
+                    openSettings(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                }
+            });
+        }
+        @JavascriptInterface public void openExactAlarmSettings() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 31) openSettings(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+            });
+        }
+        @JavascriptInterface public void openFullScreenSettings() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 34) openSettings(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+            });
+        }
+        @JavascriptInterface public void openBatterySettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception ex) { openSettings(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+            });
+        }
+        @JavascriptInterface public void openAppSettings() {
+            runOnUiThread(() -> openSettings(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        }
+        @JavascriptInterface public void pickTone() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Мелодия будильника")
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmStore.tone(MainActivity.this));
+                try { startActivityForResult(i, TONE); } catch (Exception ignored) { }
+            });
+        }
+        /** Rings in 15 seconds with the current tone, so the user can lock the screen and check. */
+        @JavascriptInterface public void testAlarm() {
+            Intent x = new Intent();
+            x.putExtra("kind", "shift").putExtra("label", "Проверка будильника").putExtra("job", "Так будет звонить перед сменой")
+                    .putExtra("start", java.time.LocalDateTime.now().plusMinutes(1).withSecond(0).withNano(0).toString().substring(0, 16)).putExtra("sound", true);
+            AlarmStore.setAlarm(getApplicationContext(), System.currentTimeMillis() + 15000, AlarmStore.TEST_CODE, x, true);
+        }
+        @JavascriptInterface public boolean pinWidget() {
+            android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(MainActivity.this);
+            if (!m.isRequestPinAppWidgetSupported()) return false;
+            return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, ShiftWidget.class), null, null);
+        }
+        @JavascriptInterface public void shareText(String text) {
+            if (text == null || text.length() > 100000) return;
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                try { startActivity(Intent.createChooser(send, "Поделиться графиком")); } catch (Exception ignored) { }
+            });
+        }
+    }
+    private void openSettings(Intent intent) {
+        try { startActivity(intent); }
+        catch (Exception ex) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception ignored) { }
+        }
     }
     private void finished(boolean success) { web.evaluateJavascript("window.smenaExportFinished && window.smenaExportFinished(" + success + ")", null); }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
@@ -130,6 +237,13 @@ public class MainActivity extends Activity {
         if(requestCode == IMPORT && fileCallback != null) {
             fileCallback.onReceiveValue(resultCode == RESULT_OK && intent != null && intent.getData() != null ? new Uri[]{intent.getData()} : null);
             fileCallback = null;
+        }
+        if(requestCode == TONE && resultCode == RESULT_OK && intent != null) {
+            Uri picked = intent.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+            if (picked != null) AlarmStore.prefs(this).edit().putString("tone", picked.toString()).apply();
+            else AlarmStore.prefs(this).edit().remove("tone").apply();
+            AlarmStore.alarmChannel(this);
+            web.evaluateJavascript("window.smenaNativeResumed && window.smenaNativeResumed()", null);
         }
         if(requestCode == EXPORT) {
             boolean success = false;
