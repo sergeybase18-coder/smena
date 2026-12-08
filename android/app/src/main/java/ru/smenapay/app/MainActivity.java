@@ -58,9 +58,9 @@ public class MainActivity extends Activity {
                 if (path == null || !path.startsWith("/assets/") || path.contains("..")) return missing();
                 path = path.substring(8);
                 // Only bundled product assets. Source archives are excluded.
-                if (!path.matches("(index\\.html|app\\.js|core\\.js|style\\.css|icon\\.svg|manifest\\.webmanifest|sw\\.js)")) return missing();
+                if (!path.matches("(index\\.html|app\\.js|core\\.js|reminders\\.js|pwa\\.js|style\\.css|icon\\.svg|icon-192\\.png|manifest\\.webmanifest|sw\\.js)")) return missing();
                 try {
-                    String mime = path.endsWith(".js") ? "application/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".webmanifest") ? "application/manifest+json" : "text/html";
+                    String mime = path.endsWith(".js") ? "application/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".png") ? "image/png" : path.endsWith(".webmanifest") ? "application/manifest+json" : "text/html";
                     return new WebResourceResponse(mime, "UTF-8", getAssets().open(path));
                 } catch (Exception ex) { return missing(); }
             }

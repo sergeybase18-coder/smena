@@ -3,7 +3,7 @@ import {reminderOptions,reminderEvents,dueReminders,rememberReminder} from './re
 export const OFFLINE_BUNDLE=false;
 const pq=s=>document.querySelector(s);
 const pe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const hosted=()=>!OFFLINE_BUNDLE&&/^https?:$/.test(location.protocol)&&globalThis.isSecureContext;
+const hosted=()=>!OFFLINE_BUNDLE&&!globalThis.Android&&/^https?:$/.test(location.protocol)&&globalThis.isSecureContext;
 const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 let companion=null,registration=null,installOffer=null,audio=null,started=false,checking=false,updating=false,offlineState='Подготовка офлайн-копии';
 function cbutton(name,label){return `<button type="button" class="btn soft small" data-companion="${name}">${label}</button>`;}

@@ -1,0 +1,166 @@
+"""End-to-end check of the browser version in real Chrome (Playwright). Optional: not part of `npm test`.
+
+Usage: python3 scripts/browser_check.py [path-to-chrome]
+Needs: pip install playwright; a Chrome/Chromium binary. Starts its own localhost server, nothing is published.
+"""
+import json, shutil, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CHROME = sys.argv[1] if len(sys.argv) > 1 else shutil.which("google-chrome") or shutil.which("chromium")
+results = []
+def check(name, cond, extra=""):
+    results.append(("OK   " if cond else "FAIL ") + name + (f" · {extra}" if extra != "" else ""))
+
+def serve(directory, port):
+    proc = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(directory)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    return proc
+
+def store(p):
+    return p.evaluate("(() => { try { return JSON.parse(localStorage['smena.real.v1']) } catch { return null } })()")
+
+def scenario(pw, url, server):
+    b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+    ctx = b.new_context(locale="ru-RU", timezone_id="Europe/Moscow", accept_downloads=True)
+    p = ctx.new_page(); p.set_default_timeout(6000)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.on("dialog", lambda d: d.accept())
+    p.goto(url); p.wait_for_selector(".shell"); p.evaluate("navigator.serviceWorker.ready")
+    f = p.locator("#modal-form")
+
+    p.click("text=Начать свой учёт")
+    f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("350"); f.locator("[name=from]").fill("2026-11-01")
+    f.locator("button[type=submit]").click()
+    p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0"); p.click("[data-rate]")
+    f.locator("[name=from]").fill("2026-12-01"); f.locator("[name=cents]").fill("400"); f.locator("button[type=submit]").click()
+
+    # Back-dated shift entered from «Добавить смену»: rate must follow the start date.
+    p.click("[data-action=shift] >> nth=0")
+    f.locator("[name=start]").fill("2026-11-20T08:00"); f.locator("[name=end]").fill("2026-11-20T20:00")
+    check("новая смена: ставка по дате начала (350, не 400)", f.locator("[name=rate]").input_value() == "350.00", f.locator("[name=rate]").input_value())
+    f.locator("[name=breakMinutes]").fill("60"); f.locator("[name=status]").select_option("done")
+    p.click("#save-template")
+    check("«Сохранить как шаблон» не закрывает несохранённую смену", p.evaluate("document.querySelector('#modal').open"))
+    f.locator("button[type=submit]").click(); p.wait_for_timeout(150)
+
+    # Overnight shift across the month boundary with exact break and 20 % night premium.
+    p.click("[data-action=shift] >> nth=0")
+    f.locator("[name=start]").fill("2026-11-30T20:00"); f.locator("[name=end]").fill("2026-12-01T08:00")
+    f.locator("[name=status]").select_option("done")
+    p.locator("summary:has-text('Перерывы')").click(); f.locator("[name=breakMode]").select_option("exact"); p.click("#add-break")
+    f.locator("[name=breakStart]").fill("2026-12-01T02:00"); f.locator("[name=breakEnd]").fill("2026-12-01T03:00")
+    f.locator("[name=nightPercent]").fill("20")
+    est = p.locator("#shift-estimate").inner_text().replace(" ", " ")
+    check("ночная смена: 11 ч × 350 + 7 ночных ч × 70 = 4 340 ₽", "4 340" in est, est.replace("\n", " "))
+    f.locator("button[type=submit]").click(); p.wait_for_timeout(150)
+
+    p.click(".bottom-nav [data-nav=money], .nav [data-nav=money] >> nth=0")
+    while "ноябрь" not in p.locator(".month-switch strong").inner_text().lower(): p.click("[data-month='-1']")
+    p.click("[data-action=payment] >> nth=0")
+    f.locator("[name=period]").fill("2026-11"); f.locator("[name=date]").fill("2026-12-05"); f.locator("[name=amount]").fill("5000")
+    f.locator("button[type=submit]").click(); p.wait_for_timeout(150)
+    txt = p.locator(".money-stats").inner_text().replace(" ", " ").replace("\n", " | ")
+    check("ноябрь: заработано 5 390 ₽, получено 5 000 ₽, остаток 390 ₽", "5 390 ₽" in txt and "Осталось получить | 390 ₽" in txt, txt)
+
+    p.click("[data-tab=payments]"); p.click("tr[data-payment]"); p.click("#delete-record")
+    p.locator("#modal-form button[type=submit]").click(); p.click("#undo-action"); p.wait_for_timeout(150)
+    check("удаление выплаты + «Отменить» пальцем: одна выплата", len(store(p)["payments"]) == 1)
+
+    # Two tabs: a stale form must not overwrite a newer save.
+    p2 = ctx.new_page(); p2.goto(url); p2.wait_for_selector(".shell")
+    p.click("[data-action=adjustment] >> nth=0")
+    p2.click("[data-action=payment] >> nth=0"); p2.locator("#modal-form [name=amount]").fill("100")
+    p2.locator("#modal-form button[type=submit]").click(); p2.wait_for_timeout(150)
+    f.locator("[name=amount]").fill("777"); f.locator("button[type=submit]").click(); p.wait_for_timeout(150)
+    d = store(p)
+    check("две вкладки: устаревшая форма не затирает новую запись", len(d["payments"]) == 2 and not d["adjustments"], p.locator("#form-error").inner_text())
+    p2.close(); p.click("#cancel-modal"); p.reload(); p.wait_for_selector(".shell")
+
+    # Reminders: enabled by the user, shown once, not repeated after reload.
+    soon = (datetime.now() + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    p.click("[data-action=shift] >> nth=0")
+    f.locator("[name=start]").fill(soon); f.locator("[name=end]").fill((datetime.now() + timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M"))
+    f.locator("button[type=submit]").click()
+    p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0"); p.click("[data-companion=settings]")
+    f.locator("[name=remindEnabled]").select_option("yes"); f.locator("button[type=submit]").click()
+    p.wait_for_selector("#reminder-panel", timeout=5000)
+    check("напоминание за 60 мин показано в открытом приложении", True)
+    p.reload(); p.wait_for_selector(".shell"); p.wait_for_timeout(1500)
+    check("после перезагрузки напоминание не повторяется", p.locator("#reminder-panel").count() == 0)
+
+    p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0")
+    with p.expect_download() as dl: p.click("[data-action=backup]")
+    backup = dl.value.path()
+    p.evaluate("localStorage['smena.real.v1'] = '{broken'"); p.reload(); p.wait_for_selector(".shell")
+    check("повреждённые данные: предупреждение", p.locator(".copy-guard").count() == 1)
+    p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0")
+    p.set_input_files("#import-file", backup); p.locator("#modal-form button[type=submit]").click(); p.wait_for_timeout(200)
+    d = store(p)
+    check("восстановление из файла поверх повреждённых данных", d is not None and len(d["shifts"]) == 3, p.locator("#toast").inner_text())
+    check("повреждённый оригинал сохранён в .damaged", p.evaluate("localStorage['smena.real.v1.damaged']") == "{broken")
+
+    p.set_viewport_size({"width": 360, "height": 740})
+    for v in ["home", "calendar", "money", "settings"]:
+        p.click(f".bottom-nav [data-nav={v}]")
+        check(f"360 px, «{v}»: нет горизонтальной прокрутки", p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+    server.terminate(); server.wait(); time.sleep(0.3)
+    p.reload(); p.wait_for_selector(".shell", timeout=5000)
+    check("перезагрузка при выключенном сервере (офлайн-кэш)", True)
+    check("нет ошибок JavaScript", not errors, errors[:2])
+    b.close()
+
+def update_check(pw):
+    """New SW version while a form is open: page must not reload by itself; update only by button."""
+    tmp = Path(tempfile.mkdtemp()); shutil.copytree(ROOT / "dist", tmp / "dist")
+    server = serve(tmp / "dist", 8131)
+    try:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        p = b.new_page(locale="ru-RU"); p.set_default_timeout(8000)
+        p.goto("http://localhost:8131/"); p.wait_for_selector(".shell"); p.evaluate("navigator.serviceWorker.ready")
+        p.reload(); p.wait_for_selector(".shell")
+        sw = tmp / "dist/sw.js"; sw.write_text(sw.read_text().replace("const CACHE='smena-v1.1.0-", "const CACHE='smena-v1.1.0-next-", 1))
+        p.evaluate("window.__marker = 1")
+        p.click(".nav [data-nav=settings] >> nth=0")
+        p.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+        p.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !!r.waiting)")
+        p.click("[data-action=shift] >> nth=0"); p.wait_for_timeout(500)
+        check("новая версия при открытой форме: страница не перезагрузилась", p.evaluate("window.__marker === 1"))
+        p.click("#cancel-modal")
+        p.wait_for_selector("#pwa-update:not([hidden])")
+        with p.expect_navigation(): p.click("[data-companion=update]")
+        p.wait_for_selector(".shell")
+        check("обновление по кнопке активирует новую версию", p.evaluate("caches.keys().then(k => k.some(x => x.includes('next')))"))
+        b.close()
+    finally:
+        server.terminate(); shutil.rmtree(tmp, ignore_errors=True)
+
+def offline_file_check(pw):
+    b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+    p = b.new_page(locale="ru-RU"); requests = []
+    p.on("request", lambda r: requests.append(r.url))
+    p.add_init_script("window.__swCalls = 0; try { const sw = navigator.serviceWorker; if (sw) sw.register = (...a) => { window.__swCalls++; return Promise.reject(Error('blocked')) } } catch {}")
+    p.goto((ROOT / "dist/Smena_Offline.html").as_uri()); p.wait_for_selector(".shell")
+    check("автономный HTML: открылся из файла", True)
+    check("автономный HTML: нет сетевых запросов", all(u.startswith(("file:", "data:", "blob:")) for u in requests), [u for u in requests if not u.startswith(("file:", "data:"))][:3])
+    check("автономный HTML: Service Worker не регистрируется", p.evaluate("window.__swCalls === 0"))
+    b.close()
+
+with sync_playwright() as pw:
+    server = serve(ROOT / "dist", 8130)
+    try:
+        scenario(pw, "http://localhost:8130/", server)
+    except Exception as ex:
+        results.append("STOP " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
+    finally:
+        server.terminate()
+    for fn in (update_check, offline_file_check):
+        try: fn(pw)
+        except Exception as ex: results.append(f"STOP {fn.__name__}: " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
+print("\n".join(results))
+sys.exit(1 if any(not r.startswith("OK") for r in results) else 0)
