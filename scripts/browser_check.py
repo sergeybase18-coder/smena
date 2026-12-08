@@ -33,16 +33,17 @@ def scenario(pw, url, server):
     p.goto(url); p.wait_for_selector(".shell"); p.evaluate("navigator.serviceWorker.ready")
     f = p.locator("#modal-form")
 
-    p.click("text=Начать свой учёт")
+    check("первый запуск: сразу форма своей работы, без демо", p.evaluate("document.querySelector('#modal').open") and p.locator(".demo").count() == 0)
     f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("350"); f.locator("[name=from]").fill("2026-11-01")
     f.locator("button[type=submit]").click()
-    p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0"); p.click("[data-rate]")
+    p.click(".nav [data-nav=jobs] >> nth=0"); p.click("[data-rate]")
     f.locator("[name=from]").fill("2026-12-01"); f.locator("[name=cents]").fill("400"); f.locator("button[type=submit]").click()
 
     # Back-dated shift entered from «Добавить смену»: rate must follow the start date.
     p.click("[data-action=shift] >> nth=0")
-    f.locator("[name=start]").fill("2026-11-20T08:00"); f.locator("[name=end]").fill("2026-11-20T20:00")
+    f.locator("#sh-date").fill("2026-11-20"); f.locator("#sh-from").fill("08:00"); f.locator("#sh-to").fill("20:00")
     check("новая смена: ставка по дате начала (350, не 400)", f.locator("[name=rate]").input_value() == "350.00", f.locator("[name=rate]").input_value())
+    p.locator("summary:has-text('Дополнительно')").click()
     f.locator("[name=breakMinutes]").fill("60"); f.locator("[name=status]").select_option("done")
     p.click("#save-template")
     check("«Сохранить как шаблон» не закрывает несохранённую смену", p.evaluate("document.querySelector('#modal').open"))
@@ -50,9 +51,10 @@ def scenario(pw, url, server):
 
     # Overnight shift across the month boundary with exact break and 20 % night premium.
     p.click("[data-action=shift] >> nth=0")
-    f.locator("[name=start]").fill("2026-11-30T20:00"); f.locator("[name=end]").fill("2026-12-01T08:00")
+    f.locator("#sh-date").fill("2026-11-30"); f.locator("#sh-from").fill("20:00"); f.locator("#sh-to").fill("08:00")
+    check("ночная смена: конец на следующий день", f.locator("[name=end]").input_value() == "2026-12-01T08:00", f.locator("[name=end]").input_value())
     f.locator("[name=status]").select_option("done")
-    p.locator("summary:has-text('Перерывы')").click(); f.locator("[name=breakMode]").select_option("exact"); p.click("#add-break")
+    p.locator("summary:has-text('Дополнительно')").click(); p.locator("summary:has-text('Перерывы')").click(); f.locator("[name=breakMode]").select_option("exact"); p.click("#add-break")
     f.locator("[name=breakStart]").fill("2026-12-01T02:00"); f.locator("[name=breakEnd]").fill("2026-12-01T03:00")
     f.locator("[name=nightPercent]").fill("20")
     est = p.locator("#shift-estimate").inner_text().replace(" ", " ")
@@ -84,7 +86,7 @@ def scenario(pw, url, server):
     # Reminders: enabled by the user, shown once, not repeated after reload.
     soon = (datetime.now() + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
     p.click("[data-action=shift] >> nth=0")
-    f.locator("[name=start]").fill(soon); f.locator("[name=end]").fill((datetime.now() + timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M"))
+    f.locator("#sh-date").fill(soon[:10]); f.locator("#sh-from").fill(soon[11:]); f.locator("#sh-to").fill((datetime.now() + timedelta(hours=8)).strftime("%H:%M"))
     f.locator("button[type=submit]").click()
     p.click(".bottom-nav [data-nav=settings], .nav [data-nav=settings] >> nth=0"); p.click("[data-companion=settings]")
     f.locator("[name=remindEnabled]").select_option("yes"); f.locator("button[type=submit]").click()
@@ -105,7 +107,7 @@ def scenario(pw, url, server):
     check("повреждённый оригинал сохранён в .damaged", p.evaluate("localStorage['smena.real.v1.damaged']") == "{broken")
 
     p.set_viewport_size({"width": 360, "height": 740})
-    for v in ["home", "calendar", "money", "settings"]:
+    for v in ["home", "calendar", "money", "jobs", "settings"]:
         p.click(f".bottom-nav [data-nav={v}]")
         check(f"360 px, «{v}»: нет горизонтальной прокрутки", p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         cut = p.evaluate("[...document.querySelectorAll('.stat strong, .money-stats strong')].filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.textContent)")
@@ -127,6 +129,7 @@ def update_check(pw):
         p.goto("http://localhost:8131/"); p.wait_for_selector(".shell"); p.evaluate("navigator.serviceWorker.ready")
         p.reload(); p.wait_for_selector(".shell")
         sw = tmp / "dist/sw.js"; sw.write_text(sw.read_text().replace("const CACHE='smena-v1.1.0-", "const CACHE='smena-v1.1.0-next-", 1))
+        if p.evaluate("document.querySelector('#modal').open"): p.click("#cancel-modal")
         p.evaluate("window.__marker = 1")
         p.click(".nav [data-nav=settings] >> nth=0")
         p.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
