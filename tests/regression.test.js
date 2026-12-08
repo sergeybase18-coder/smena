@@ -13,7 +13,7 @@ test('undo button in a shown toast receives taps (toast itself stays click-throu
 test('narrow phones: single shell column and stat tiles may shrink below content width',()=>{
   assert.match(css,/@media\(max-width:850px\)\{\.shell\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(css,/\.stats\{display:grid;grid-template-columns:repeat\(3,1fr\)/); // desktop keeps content-sized tiles
-  assert.match(css,/@media\(max-width:600px\)\{\.monthbar \.filter\{[^}]*\}\.stats\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(css,/@media\(max-width:600px\)\{\.monthbar \.filter\{[^}]*\}\.stats\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\.stats>\.stat:nth-child\(3\):last-child\{grid-column:1\/-1\}\.stat strong\{white-space:normal/); // phones: values wrap, never clip
   assert.match(css,/\.monthbar \.filter\{min-width:0/);
 });
 test('restore from file over damaged storage bypasses only the known damaged copy',()=>{

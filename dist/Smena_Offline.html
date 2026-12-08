@@ -17,7 +17,7 @@ dialog{border:1px solid var(--line);border-radius:22px;width:560px;max-width:cal
 .companion-card{margin-bottom:20px}.companion-card .setting-row{gap:16px}.companion-card p{max-width:660px}#reminder-panel{position:fixed;bottom:90px;right:20px;z-index:10000;width:min(380px,calc(100vw - 40px));padding:22px;border:2px solid #c5ef6c;border-radius:20px;background:#182522;color:white;box-shadow:0 12px 50px #0005}#reminder-panel p{line-height:1.6;font-size:16px}#reminder-panel strong{font-size:20px}@media print{#reminder-panel{display:none!important}}
 
 #toast.show .toast-action{pointer-events:auto;cursor:pointer}
-@media(max-width:600px){.monthbar .filter{min-width:0;flex:0 1 150px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat strong{overflow-wrap:anywhere}}
+@media(max-width:600px){.monthbar .filter{min-width:0;flex:0 1 150px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>.stat:nth-child(3):last-child{grid-column:1/-1}.stat strong{white-space:normal;overflow-wrap:anywhere}}
 </style></head>
 <body><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status" aria-live="polite"></div><input id="import-file" type="file" accept=".json,application/json" hidden><script type="module">// Money is integer kopecks. Times are local civil minutes, not device elapsed time.
 const VERSION = 1;

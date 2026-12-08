@@ -108,6 +108,8 @@ def scenario(pw, url, server):
     for v in ["home", "calendar", "money", "settings"]:
         p.click(f".bottom-nav [data-nav={v}]")
         check(f"360 px, «{v}»: нет горизонтальной прокрутки", p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        cut = p.evaluate("[...document.querySelectorAll('.stat strong, .money-stats strong')].filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.textContent)")
+        check(f"360 px, «{v}»: суммы и часы не обрезаны", not cut, cut)
 
     server.terminate(); server.wait(); time.sleep(0.3)
     p.reload(); p.wait_for_selector(".shell", timeout=5000)

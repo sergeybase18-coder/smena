@@ -31,14 +31,39 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(245,246,242));
         getWindow().setNavigationBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         web = new WebView(this);
-        setContentView(web);
-        web.setOnApplyWindowInsetsListener((view,insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets.consumeSystemWindowInsets();
+        // WebView ignores its own padding, so the page is placed with margins inside a container.
+        // Android 15 draws apps edge-to-edge: keep the page out of the status bar, the system
+        // navigation buttons, display cutouts and the keyboard. The strip under the bottom menu stays white.
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(245,246,242));
+        View navBackground = new View(this);
+        navBackground.setBackgroundColor(Color.WHITE);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.addView(navBackground, new android.widget.FrameLayout.LayoutParams(-1, 0, android.view.Gravity.BOTTOM));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((view,insets) -> {
+            int left, top, right, bottom;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
+                left = bars.left; top = bars.top; right = bars.right; bottom = Math.max(bars.bottom, ime.bottom);
+            } else {
+                left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
+            }
+            android.widget.FrameLayout.LayoutParams page = (android.widget.FrameLayout.LayoutParams) web.getLayoutParams();
+            page.setMargins(left, top, right, bottom);
+            web.setLayoutParams(page);
+            navBackground.getLayoutParams().height = bottom;
+            navBackground.requestLayout();
+            return android.os.Build.VERSION.SDK_INT >= 30 ? android.view.WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
         });
+        if (android.os.Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+        }
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
