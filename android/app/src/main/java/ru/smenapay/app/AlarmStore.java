@@ -159,6 +159,8 @@ final class AlarmStore {
         if (m == null) return;
         int[] ids = m.getAppWidgetIds(new ComponentName(c, ShiftWidget.class));
         if (ids.length > 0) ShiftWidget.render(c, m, ids);
+        int[] months = m.getAppWidgetIds(new ComponentName(c, MonthWidget.class));
+        if (months.length > 0) MonthWidget.render(c, m, months);
     }
 
     // ---- notification channels -------------------------------------------------------------

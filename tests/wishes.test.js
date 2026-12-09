@@ -52,8 +52,18 @@ test('Android schedule: future plans only, lead applied by the app, paydays pass
   assert.deepEqual(sent[0].alarms.map(a=>a.id),['s']);
   assert.equal(sent[0].lead,60);assert.equal(sent[0].sound,true);
   assert.deepEqual(sent[0].paydays,[{day:5,label:'Зарплата',job:''}]);
+  assert.deepEqual(sent[0].days[iso(far).slice(0,10)],{c:'#376bda',n:iso(far).slice(11)>='18:00'},'month widget gets the job colour of the day');
+  assert.equal(Object.keys(sent[0].days).length,1,'past and cancelled days are not sent');
   syncNative(d,'real');assert.equal(sent.length,1,'unchanged schedule is not sent again');
   d.reminders.enabled=false;syncNative(d,'real');
   assert.deepEqual(sent[1].alarms,[]);assert.equal(sent[1].shifts.length,1,'widget still gets the next shift');
   delete globalThis.Android;
+});
+
+import {readFileSync} from 'node:fs';
+test('dark theme block is generated and kept by the build',()=>{
+  const css=readFileSync(new URL('../dist/style.css',import.meta.url),'utf8');
+  assert.match(css,/\/\* dark:begin \*\/.*html\.dark\{color-scheme:dark/s);
+  assert.equal(css.split('/* dark:begin */').length,2,'one generated block');
+  assert.match(readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8'),/dark_theme/);
 });

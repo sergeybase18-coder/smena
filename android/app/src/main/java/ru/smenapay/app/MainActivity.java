@@ -25,6 +25,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private String pendingExport;
+    private android.widget.FrameLayout root;
+    private View navBackground;
     private static final int EXPORT = 10, IMPORT = 11, TONE = 12, NOTIFY_PERMISSION = 20;
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
 
@@ -37,9 +39,9 @@ public class MainActivity extends Activity {
         // WebView ignores its own padding, so the page is placed with margins inside a container.
         // Android 15 draws apps edge-to-edge: keep the page out of the status bar, the system
         // navigation buttons, display cutouts and the keyboard. The strip under the bottom menu stays white.
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(Color.rgb(245,246,242));
-        View navBackground = new View(this);
+        navBackground = new View(this);
         navBackground.setBackgroundColor(Color.WHITE);
         root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
         root.addView(navBackground, new android.widget.FrameLayout.LayoutParams(-1, 0, android.view.Gravity.BOTTOM));
@@ -216,12 +218,37 @@ public class MainActivity extends Activity {
             if (!m.isRequestPinAppWidgetSupported()) return false;
             return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, ShiftWidget.class), null, null);
         }
+        @JavascriptInterface public boolean isDarkMode() {
+            return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        }
+        /** The page tells which theme it shows; system bars and the strips around the page follow it. */
+        @JavascriptInterface public void setDarkTheme(boolean dark) {
+            runOnUiThread(() -> applyBars(dark));
+        }
+        @JavascriptInterface public boolean pinMonthWidget() {
+            android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(MainActivity.this);
+            if (!m.isRequestPinAppWidgetSupported()) return false;
+            return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, MonthWidget.class), null, null);
+        }
         @JavascriptInterface public void shareText(String text) {
             if (text == null || text.length() > 100000) return;
             runOnUiThread(() -> {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
                 try { startActivity(Intent.createChooser(send, "Поделиться графиком")); } catch (Exception ignored) { }
             });
+        }
+    }
+    private void applyBars(boolean dark) {
+        if (root == null) return;
+        root.setBackgroundColor(dark ? Color.rgb(15, 21, 19) : Color.rgb(245, 246, 242));
+        navBackground.setBackgroundColor(dark ? Color.rgb(27, 36, 33) : Color.WHITE);
+        getWindow().setStatusBarColor(dark ? Color.rgb(15, 21, 19) : Color.rgb(245, 246, 242));
+        getWindow().setNavigationBarColor(dark ? Color.rgb(27, 36, 33) : Color.WHITE);
+        if (android.os.Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
     }
     private void openSettings(Intent intent) {

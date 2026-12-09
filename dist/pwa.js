@@ -19,7 +19,10 @@ export function syncNative(data,mode){
   const alarms=r.enabled?plan.filter(s=>Date.parse(s.start)-r.leadMinutes*60000>now).slice(0,40).map(s=>({id:s.id,start:s.start,label:s.label,job:jobs[s.jobId]?.name||''})):[];
   const shifts=plan.filter(s=>Date.parse(s.end)>now).slice(0,20).map(s=>({id:s.id,start:s.start,end:s.end,label:s.label,job:jobs[s.jobId]?.name||''}));
   const paydays=data.jobs.flatMap(j=>(j.paydays||[]).map(p=>({day:p.day,label:p.label,job:data.jobs.length>1?j.name:''})));
-  const payload=JSON.stringify({enabled:r.enabled,lead:r.leadMinutes,sound:r.sound,alarms,shifts,paydays});
+  // Month widget: colour of each day (first shift's job), from 40 days back to 70 days ahead.
+  const from=new Date(now-40*864e5).toLocaleDateString('sv-SE'),to=new Date(now+70*864e5).toLocaleDateString('sv-SE'),days={};
+  for(const s of data.shifts){const d=s.start.slice(0,10);if(s.status==='cancelled'||d<from||d>to)continue;const night=s.label.toLowerCase().includes('ноч')||s.start.slice(11)>='18:00';if(!days[d])days[d]={c:jobs[s.jobId]?.color||'#71974f',n:night};else days[d].n=days[d].n||night;}
+  const payload=JSON.stringify({enabled:r.enabled,lead:r.leadMinutes,sound:r.sound,alarms,shifts,paydays,days});
   if(payload===lastNative)return;lastNative=payload;
   try{globalThis.Android.scheduleAlarms(payload);}catch{}
 }
@@ -36,6 +39,7 @@ function nativeCard(data,mode){
    +`<div class="setting-row"><div><strong>Мелодия</strong><p>${pe(st.tone||'Стандартный сигнал')} · громкость как у будильника телефона</p></div>${cbutton('n-tone','Выбрать')}</div>`
    +`<div class="setting-row"><div><strong>Проверка</strong><p>Нажмите и заблокируйте экран — через 15 секунд прозвенит</p></div>${cbutton('n-test','Проверить')}</div>`
    +`<div class="setting-row"><div><strong>Виджет «Ближайшая смена»</strong><p>${st.pinWidget?'Добавится на главный экран':'Долгое нажатие на главном экране → Виджеты → «Смена»'}</p></div>${st.pinWidget?cbutton('n-widget','Добавить'):''}</div>`
+   +`<div class="setting-row"><div><strong>Виджет «Месяц»</strong><p>Календарь месяца, дни окрашены цветом работы</p></div>${st.pinWidget?cbutton('n-month','Добавить'):''}</div>`
    +`<div class="setting-row"><div><strong>Календарь телефона</strong><p>Можно также выгрузить смены месяца в календарь.</p></div>${cbutton('calendar','В календарь')}</div></section>`;
 }
 export function companionCard(data,mode) {
@@ -119,6 +123,7 @@ export function wireCompanion(context) {
       'n-notify':()=>globalThis.Android.requestNotifications(),'n-exact':()=>globalThis.Android.openExactAlarmSettings(),'n-full':()=>globalThis.Android.openFullScreenSettings(),
       'n-battery':()=>globalThis.Android.openBatterySettings(),'n-tone':()=>globalThis.Android.pickTone(),
       'n-test':()=>{globalThis.Android.testAlarm();context.notify('Будильник прозвенит через 15 секунд. Можно заблокировать экран');},
+      'n-month':()=>{if(!globalThis.Android.pinMonthWidget?.())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена — месяц»');},
       'n-widget':()=>{if(!globalThis.Android.pinWidget())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена»');}};
     actions[button.dataset.companion]?.();
   });

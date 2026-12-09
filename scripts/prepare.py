@@ -9,6 +9,7 @@ for size,name in [(192,'icon-192.png'),(512,'icon-512.png'),(512,'icon-maskable.
   draw.line([(38*k,y*k),((38+w)*k,y*k)],fill='#c5ef6c',width=round(12*k))
   for x in [38,38+w]:draw.ellipse([(x-6)*k,(y-6)*k,(x+6)*k,(y+6)*k],fill='#c5ef6c')
  draw.ellipse([84*k,58*k,96*k,70*k],fill='#c5ef6c');im.save(d/name)
+subprocess.run([sys.executable,str(root/'scripts/dark_theme.py')],check=True)  # regenerate html.dark rules from the light styles
 assets=['index.html','app.js','core.js','reminders.js','pwa.js','style.css','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-maskable.png']
 h=hashlib.sha256()
 for name in assets:h.update(name.encode());h.update((d/name).read_bytes())

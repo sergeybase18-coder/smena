@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="widget_description">Ближайшая смена: день, время и работа</string>
+  <string name="month_widget_description">Месяц со сменами: дни окрашены цветом работы</string>
 </resources>

@@ -148,6 +148,24 @@ def update_check(pw):
     finally:
         server.terminate(); shutil.rmtree(tmp, ignore_errors=True)
 
+def year_and_theme_check(pw):
+    server = serve(ROOT / "dist", 8132)
+    try:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        p = b.new_page(locale="ru-RU", viewport={"width": 360, "height": 800}, color_scheme="dark"); p.set_default_timeout(6000)
+        p.goto("http://localhost:8132/"); p.wait_for_selector(".shell")
+        check("тёмная тема: «Как в телефоне» следует системе", p.evaluate("document.documentElement.classList.contains('dark')"))
+        p.click("#cancel-modal"); p.click(".bottom-nav [data-nav=settings]"); p.click("[data-action=demo]")
+        p.click("[data-theme=light]")
+        check("тёмная тема: выбор «Светлая» запоминается", not p.evaluate("document.documentElement.classList.contains('dark')") and p.evaluate("localStorage['smena.theme']") == "light")
+        p.click(".bottom-nav [data-nav=calendar]"); p.click("[data-calmode=year]")
+        check("год: 12 месяцев, без горизонтальной прокрутки на 360 px", p.locator(".mini-month").count() == 12 and p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        p.click("[data-open-month='2026-11']")
+        check("год: нажатие открывает месяц", "ноябрь" in p.locator(".month-switch strong").inner_text().lower())
+        b.close()
+    finally:
+        server.terminate()
+
 def offline_file_check(pw):
     b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     p = b.new_page(locale="ru-RU"); requests = []
@@ -167,7 +185,7 @@ with sync_playwright() as pw:
         results.append("STOP " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
     finally:
         server.terminate()
-    for fn in (update_check, offline_file_check):
+    for fn in (update_check, year_and_theme_check, offline_file_check):
         try: fn(pw)
         except Exception as ex: results.append(f"STOP {fn.__name__}: " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
 print("\n".join(results))
