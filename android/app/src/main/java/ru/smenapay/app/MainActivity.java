@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
             try {
                 o.put("notifications", notifications).put("exact", AlarmStore.canExact(c)).put("fullScreen", fullScreen)
                         .put("battery", battery).put("tone", AlarmStore.toneTitle(c)).put("pinWidget", pin)
-                        .put("maker", android.os.Build.MANUFACTURER);
+                        .put("maker", android.os.Build.MANUFACTURER).put("quiet", AlarmStore.quietAllowed(c));
             } catch (Exception ignored) { }
             return o.toString();
         }
@@ -191,6 +191,14 @@ public class MainActivity extends Activity {
                 try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
                 catch (Exception ex) { openSettings(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
             });
+        }
+        @JavascriptInterface public void openQuietSettings() {
+            runOnUiThread(() -> openSettings(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+        }
+        @JavascriptInterface public boolean pinWeeksWidget() {
+            android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(MainActivity.this);
+            if (!m.isRequestPinAppWidgetSupported()) return false;
+            return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, WeeksWidget.class), null, null);
         }
         @JavascriptInterface public void openAppSettings() {
             runOnUiThread(() -> openSettings(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));

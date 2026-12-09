@@ -52,7 +52,7 @@ test('Android schedule: future plans only, lead applied by the app, paydays pass
   assert.deepEqual(sent[0].alarms.map(a=>a.id),['s']);
   assert.equal(sent[0].lead,60);assert.equal(sent[0].sound,true);
   assert.deepEqual(sent[0].paydays,[{day:5,label:'Зарплата',job:''}]);
-  assert.deepEqual(sent[0].days[iso(far).slice(0,10)],{c:'#376bda',n:iso(far).slice(11)>='18:00'},'month widget gets the job colour of the day');
+  assert.deepEqual(sent[0].days[iso(far).slice(0,10)],{c:'#376bda',n:iso(far).slice(11)>='18:00',l:'Смена+'},'widgets get the job colour, a short name and + for a second shift');
   assert.equal(Object.keys(sent[0].days).length,1,'past and cancelled days are not sent');
   syncNative(d,'real');assert.equal(sent.length,1,'unchanged schedule is not sent again');
   d.reminders.enabled=false;syncNative(d,'real');
@@ -85,4 +85,36 @@ test('people are optional, validated, and never touch money',()=>{
   for(const bad of [{hours:25},{name:''},{color:'red'},{pattern:'week',week:'0000000'},{pattern:'custom',custom:'X'},{pattern:'9/9'}])
     assert.throws(()=>validate(JSON.parse(JSON.stringify({...d,people:[{...ok,...bad}]}))));
   assert.throws(()=>validate(JSON.parse(JSON.stringify({...d,people:[ok,ok]}))),/близких/);
+});
+
+import {reminderEvents,reminderOptions,leadFor} from '../dist/reminders.js';
+test('reminders: own time per shift name, «не напоминать», old settings still valid',()=>{
+  const r=reminderOptions({enabled:true,leadMinutes:60,sound:false,calendarAlarm:true,byLabel:{'ночная':120,'подработка':-1}});
+  assert.equal(leadFor(r,' Ночная '),120);assert.equal(leadFor(r,'Дневная'),60);assert.equal(leadFor(r,'Подработка'),-1);
+  assert.deepEqual(reminderOptions({enabled:true,leadMinutes:30,sound:true,calendarAlarm:false}).byLabel,{});
+  assert.throws(()=>reminderOptions({byLabel:{'ночная':5000}}));assert.throws(()=>reminderOptions({leadMinutes:-1}));
+  const d=data();const at=Date.now()+5*86400000,iso=x=>new Date(x-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
+  d.shifts=[s({id:'n',label:'Ночная',status:'plan',start:iso(at),end:iso(at+8*3600000)}),s({id:'p',label:'Подработка',status:'plan',start:iso(at+86400000),end:iso(at+90000000)})];
+  d.reminders={...r};
+  const ev=reminderEvents(d);
+  assert.deepEqual(ev.map(x=>[x.shiftId,x.lead]),[['n',120]]);
+  assert.equal(validate(JSON.parse(JSON.stringify(d))).reminders.byLabel['ночная'],120);
+  d.reminders.byLabel={'x':-2};assert.throws(()=>validate(JSON.parse(JSON.stringify(d))));
+});
+test('vacation days per year are validated',()=>{
+  assert.equal(validate(JSON.parse(JSON.stringify(data({vacationDays:28})))).jobs[0].vacationDays,28);
+  assert.throws(()=>validate(data({vacationDays:400})));
+});
+test('Android: each alarm carries its own lead; quiet hours follow planned shifts',async()=>{
+  const sent=[];globalThis.Android={scheduleAlarms:j=>sent.push(JSON.parse(j))};
+  const {syncNative}=await import('../dist/pwa.js');
+  const at=Date.now()+3*86400000,iso=x=>new Date(x-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
+  const d=data();d.shifts=[s({id:'n',label:'Ночная',status:'plan',start:iso(at),end:iso(at+8*3600000)}),s({id:'d',label:'Дневная',status:'plan',start:iso(at+86400000),end:iso(at+90000000)})];
+  d.reminders={enabled:true,leadMinutes:60,sound:true,calendarAlarm:true,byLabel:{'ночная':180},quiet:true};
+  syncNative(d,'real');
+  const p=sent.at(-1);
+  assert.deepEqual(p.alarms.map(a=>[a.id,a.lead]),[['n',180],['d',60]]);
+  assert.deepEqual(p.quiet.map(q=>q.id),['n','d']);
+  assert.equal(p.days[iso(at).slice(0,10)].l,'Ноч');
+  delete globalThis.Android;
 });

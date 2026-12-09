@@ -22,7 +22,27 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (SNOOZE.equals(action)) { snooze(c, intent); if (nm != null) nm.cancel(NOTIFY_SHIFT); return; }
         String kind = intent.getStringExtra("kind");
         if ("payday".equals(kind)) { payday(c, intent); return; }
+        if ("quiet_on".equals(kind)) { quietOn(c); return; }
+        if ("quiet_off".equals(kind)) { quietOff(c); return; }
         if ("shift".equals(kind)) shift(c, intent);
+    }
+
+    /** Turns on priority mode only if the phone was in normal mode; remembers that the app did it. */
+    static void quietOn(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.isNotificationPolicyAccessGranted()) return;
+        if (nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL) {
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+            AlarmStore.prefs(c).edit().putBoolean("quietByApp", true).apply();
+        }
+    }
+    /** Restores normal mode only if the app turned quiet on and the user has not changed it since. */
+    static void quietOff(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || !AlarmStore.prefs(c).getBoolean("quietByApp", false)) return;
+        AlarmStore.prefs(c).edit().putBoolean("quietByApp", false).apply();
+        if (nm.isNotificationPolicyAccessGranted() && nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
     }
 
     static String when(String start) {

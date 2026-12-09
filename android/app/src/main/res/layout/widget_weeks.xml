@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/weeks_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_bg">
+  <TextView android:id="@+id/weeks_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:text="Две недели" android:textColor="#C5EF6C" android:textSize="13sp" android:textStyle="bold" android:paddingBottom="4dp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Пн" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Вт" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Ср" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Чт" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Пт" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Сб" android:textSize="10sp" android:textColor="#8F9A94"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Вс" android:textSize="10sp" android:textColor="#8F9A94"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+    <TextView android:id="@+id/w0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+    <TextView android:id="@+id/w7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+    <TextView android:id="@+id/w13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:gravity="center" android:textSize="11sp" android:textColor="#C9D2CC" android:maxLines="2" android:lineSpacingMultiplier="0.95"/>
+  </LinearLayout>
+</LinearLayout>

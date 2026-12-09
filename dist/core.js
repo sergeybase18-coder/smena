@@ -174,7 +174,7 @@ const dateOK = x => typeof x==='string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && (()=
 const periodOK=x=>typeof x==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(x);
 export function validate(data) {
   if(!data||data.version!==VERSION)throw Error('Неподдерживаемый формат резервной копии');
-  if(data.reminders!==undefined){const r=data.reminders;if(!r||typeof r.enabled!=='boolean'||typeof r.sound!=='boolean'||typeof r.calendarAlarm!=='boolean'||!Number.isInteger(r.leadMinutes)||r.leadMinutes<0||r.leadMinutes>1440)throw Error('Некорректные настройки напоминаний');}
+  if(data.reminders!==undefined){const r=data.reminders;if(!r||typeof r.enabled!=='boolean'||typeof r.sound!=='boolean'||typeof r.calendarAlarm!=='boolean'||!Number.isInteger(r.leadMinutes)||r.leadMinutes<0||r.leadMinutes>1440||r.quiet!==undefined&&typeof r.quiet!=='boolean'||r.byLabel!==undefined&&(!r.byLabel||typeof r.byLabel!=='object'||Array.isArray(r.byLabel)||Object.keys(r.byLabel).length>20||Object.entries(r.byLabel).some(([k,v])=>!k||k.length>150||!Number.isInteger(v)||v<-1||v>1440)))throw Error('Некорректные настройки напоминаний');}
   // Optional additive fields keep v1 backups compatible.
   data.templates ??= []; data.absences ??= [];
   for(const key of ['jobs','shifts','payments','adjustments','templates','absences']){
@@ -187,6 +187,7 @@ export function validate(data) {
     if(typeof j.name!=='string'||!j.name.trim()||j.name.length>150||!/^#[0-9a-f]{6}$/i.test(j.color)||!Array.isArray(j.rates)||!j.rates.length)throw Error('Проверьте данные работ');
     const dates=new Set();
     if(j.taxBps!==undefined&&(!Number.isInteger(j.taxBps)||j.taxBps<0||j.taxBps>10000))throw Error('Налог: от 0 до 100%');
+    if(j.vacationDays!==undefined&&(!Number.isInteger(j.vacationDays)||j.vacationDays<0||j.vacationDays>366))throw Error('Отпуск: от 0 до 366 дней в год');
     if(j.paydays!==undefined&&(!Array.isArray(j.paydays)||j.paydays.length>4||j.paydays.some(d=>!d||!Number.isInteger(d.day)||d.day<1||d.day>31||typeof d.label!=='string'||!d.label.trim()||d.label.length>40)))throw Error('Проверьте дни выплат');
     for(const r of j.rates){if(!dateOK(r.from)||dates.has(r.from)||!['hour','shift'].includes(r.mode)||!Number.isSafeInteger(r.cents)||r.cents<0||r.cents>1e12)throw Error('Проверьте историю ставок');dates.add(r.from);}
   }
@@ -269,7 +270,7 @@ export function calendarICS(data, month, jobId='all') {
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Smena//Calendar 0.2//RU','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
   for(const s of data.shifts.filter(s=>s.status!=='cancelled'&&(jobId==='all'||s.jobId===jobId)&&monthParts(s).some(p=>p.month===month))){
     lines.push('BEGIN:VEVENT','UID:'+esc(s.id)+'@smena.local','DTSTAMP:20261203T000000Z','DTSTART:'+compact(s.start),'DTEND:'+compact(s.end),'SUMMARY:'+esc(s.label+' · '+data.jobs.find(j=>j.id===s.jobId)?.name),'DESCRIPTION:'+esc((s.status==='done'?'Отработана':'План')+(s.note?'\n'+s.note:'')),'END:VEVENT');
-    if(data.reminders?.enabled&&data.reminders.calendarAlarm&&s.status==='plan'){lines.pop();lines.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Напоминание о смене','TRIGGER:-PT'+data.reminders.leadMinutes+'M','END:VALARM','END:VEVENT');}
+    if(data.reminders?.enabled&&data.reminders.calendarAlarm&&s.status==='plan'){lines.pop();lines.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Напоминание о смене','TRIGGER:-PT'+Math.max(0,data.reminders.byLabel?.[s.label.trim().toLowerCase()]??data.reminders.leadMinutes)+'M','END:VALARM','END:VEVENT');}
   }
   // Floating local times preserve the wall-clock shift times the user entered.
   for(const a of (data.absences||[]).filter(a=>(jobId==='all'||a.jobId===jobId)&&a.startDate.slice(0,7)<=month&&a.endDate.slice(0,7)>=month)){

@@ -27,7 +27,7 @@ import java.time.ZoneId;
 final class AlarmStore {
     static final String PREFS = "smena.native";
     static final String CHANNEL_INFO = "smena.info";
-    static final int SHIFT_BASE = 1000, PAYDAY_BASE = 3000, WIDGET_CODE = 4000, TEST_CODE = 4500;
+    static final int SHIFT_BASE = 1000, PAYDAY_BASE = 3000, WIDGET_CODE = 4000, TEST_CODE = 4500, QUIET_BASE = 5000, MAX_QUIET = 40;
     static final int MAX_ALARMS = 40, MAX_PAYDAYS = 16;
 
     private AlarmStore() {}
@@ -93,6 +93,7 @@ final class AlarmStore {
     static void scheduleAll(Context c) {
         for (int i = 0; i < MAX_ALARMS; i++) cancel(c, SHIFT_BASE + i);
         for (int i = 0; i < MAX_PAYDAYS; i++) cancel(c, PAYDAY_BASE + i);
+        for (int i = 0; i < MAX_QUIET * 2; i++) cancel(c, QUIET_BASE + i);
         JSONObject p = payload(c);
         long now = System.currentTimeMillis();
         boolean enabled = p.optBoolean("enabled", false), sound = p.optBoolean("sound", false);
@@ -104,7 +105,7 @@ final class AlarmStore {
                 JSONObject a = alarms.optJSONObject(i);
                 if (a == null) continue;
                 long start = epoch(a.optString("start"));
-                long at = start - lead * 60000L;
+                long at = start - a.optInt("lead", lead) * 60000L;
                 if (start < 0 || at <= now) continue;
                 Intent x = new Intent();
                 x.putExtra("kind", "shift").putExtra("shiftId", a.optString("id")).putExtra("label", a.optString("label"))
@@ -130,8 +131,33 @@ final class AlarmStore {
                 }
             }
         }
+        scheduleQuiet(c, p, now);
         scheduleWidgetRefresh(c);
         updateWidgets(c);
+    }
+
+    static boolean quietAllowed(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
+    /** «Не беспокоить» from the start to the end of each planned shift (alarms still ring). */
+    static void scheduleQuiet(Context c, JSONObject p, long now) {
+        JSONArray quiet = p.optJSONArray("quiet");
+        if (quiet == null || quiet.length() == 0) { AlarmReceiver.quietOff(c); return; }
+        if (!quietAllowed(c)) return;
+        boolean inside = false;
+        for (int i = 0, n = 0; i < quiet.length() && n < MAX_QUIET; i++) {
+            JSONObject s = quiet.optJSONObject(i);
+            if (s == null) continue;
+            long start = epoch(s.optString("start")), end = epoch(s.optString("end"));
+            if (start < 0 || end <= now) continue;
+            if (start <= now) inside = true;
+            else setAlarm(c, start, QUIET_BASE + n * 2, new Intent().putExtra("kind", "quiet_on"), false);
+            setAlarm(c, end, QUIET_BASE + n * 2 + 1, new Intent().putExtra("kind", "quiet_off"), false);
+            n++;
+        }
+        if (inside) AlarmReceiver.quietOn(c);
     }
 
     /** The widget is redrawn when the next shift starts or ends and at midnight. */
@@ -159,6 +185,8 @@ final class AlarmStore {
         if (m == null) return;
         int[] ids = m.getAppWidgetIds(new ComponentName(c, ShiftWidget.class));
         if (ids.length > 0) ShiftWidget.render(c, m, ids);
+        int[] weeks = m.getAppWidgetIds(new ComponentName(c, WeeksWidget.class));
+        if (weeks.length > 0) WeeksWidget.render(c, m, weeks);
         int[] months = m.getAppWidgetIds(new ComponentName(c, MonthWidget.class));
         if (months.length > 0) MonthWidget.render(c, m, months);
     }

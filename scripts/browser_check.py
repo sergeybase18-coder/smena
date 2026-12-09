@@ -180,6 +180,36 @@ def year_and_theme_check(pw):
     finally:
         server.terminate()
 
+def money_extras_check(pw):
+    """Premium in percent, vacation pay as income, vacation balance, hints, per-type reminder time."""
+    server = serve(ROOT / "dist", 8133)
+    try:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        p = b.new_page(locale="ru-RU", timezone_id="Europe/Moscow", viewport={"width": 411, "height": 860}); p.set_default_timeout(6000)
+        p.on("dialog", lambda d: d.accept())
+        p.goto("http://localhost:8133/"); p.wait_for_selector(".shell"); f = p.locator("#modal-form")
+        f.locator("[name=name]").fill("Завод"); f.locator("[name=rate]").fill("400"); f.locator("[name=from]").fill("2026-11-01"); f.locator("[name=vacationDays]").fill("28")
+        f.locator("button[type=submit]").click(); p.wait_for_selector("[data-preset]"); p.click("#cancel-modal")
+        check("подсказка «Как пользоваться» на Обзоре закрывается", p.locator(".hint-card").count() == 1 and (p.click("[data-hint-close=home]") or p.locator(".hint-card").count() == 0))
+        p.click(".topbar [data-action=shift]"); f.locator("#sh-date").fill("2026-11-10"); f.locator("#sh-from").fill("08:00"); f.locator("#sh-to").fill("18:00")
+        f.locator("[name=status]").select_option("done"); f.locator("button[type=submit]").click()
+        p.click(".bottom-nav [data-nav=money]"); p.evaluate("document.querySelector('[data-action=adjustment]').click()")
+        f.locator("[name=period]").fill("2026-11"); f.locator("[name=percent]").fill("25"); f.locator("button[type=submit]").click()
+        p.click(".bottom-nav [data-nav=calendar]"); p.evaluate("document.querySelector('[data-action=absence]').click()")
+        f.locator("[name=startDate]").fill("2026-11-16"); f.locator("[name=endDate]").fill("2026-11-29"); f.locator("[name=pay]").fill("20000"); f.locator("button[type=submit]").click()
+        p.click(".bottom-nav [data-nav=money]")
+        while "ноябрь" not in p.locator(".month-switch strong").inner_text().lower(): p.click("[data-month='-1']")
+        txt = p.locator(".money-stats").inner_text().replace("\u00a0", " ").replace("\n", " | ")
+        check("премия 25 % + отпускные 20 000: начислено 25 000, на руки 21 750", "25 000 ₽" in txt and "Осталось получить | 21 750 ₽" in txt, txt)
+        p.click(".bottom-nav [data-nav=jobs]")
+        check("отпуск: использовано 14 из 28", "использовано 14 из 28" in p.locator(".vacation-line").inner_text())
+        p.click(".bottom-nav [data-nav=settings]"); p.click("[data-companion=settings]")
+        f.locator("[name=remindEnabled]").select_option("yes"); p.select_option("[data-label='Ночная']", "120"); f.locator("button[type=submit]").click()
+        check("напоминание: у ночной смены своё время", p.evaluate("JSON.parse(localStorage['smena.real.v1']).reminders.byLabel['ночная']") == 120)
+        b.close()
+    finally:
+        server.terminate()
+
 def offline_file_check(pw):
     b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     p = b.new_page(locale="ru-RU"); requests = []
@@ -199,7 +229,7 @@ with sync_playwright() as pw:
         results.append("STOP " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
     finally:
         server.terminate()
-    for fn in (update_check, year_and_theme_check, offline_file_check):
+    for fn in (update_check, year_and_theme_check, money_extras_check, offline_file_check):
         try: fn(pw)
         except Exception as ex: results.append(f"STOP {fn.__name__}: " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
 print("\n".join(results))
