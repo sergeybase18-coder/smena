@@ -77,8 +77,10 @@ jobs:
           rm -f "$SMENA_KEYSTORE"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           apk=android/app/build/outputs/apk/release/app-release.apk
-          "$bt/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
-          "$bt/apksigner" verify --print-certs "$apk" | grep -qi "997e0c64a9120e33e02ac0dcd1c4fce232122b2f0734665cd8acd569292a8235" || { echo "::error::wrong signing key"; exit 1; }
+          echo "build-tools: $bt"
+          certs=$("$bt/apksigner" verify --verbose --print-certs "$apk" 2>&1) || { echo "$certs"; echo "::error::apksigner verify failed"; exit 1; }
+          echo "$certs" | grep -E "Verified using|certificate (DN|SHA-256)" || true
+          echo "$certs" | tr -d ':' | grep -qi "997e0c64a9120e33e02ac0dcd1c4fce232122b2f0734665cd8acd569292a8235" || { echo "$certs"; echo "::error::wrong signing key"; exit 1; }
           "$bt/aapt" dump badging "$apk" | head -2
           mkdir -p store-out
           cp "$apk" store-out/Smena-rustore.apk
