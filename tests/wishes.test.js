@@ -67,3 +67,22 @@ test('dark theme block is generated and kept by the build',()=>{
   assert.equal(css.split('/* dark:begin */').length,2,'one generated block');
   assert.match(readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8'),/dark_theme/);
 });
+
+import {personDay} from '../dist/core.js';
+test('people schedules: cycles count from the first day, also backwards; weekly ones follow weekdays',()=>{
+  const p={id:'p',name:'Оля',color:'#d6873b',pattern:'1/3',start:'2026-12-03',time:'08:00',nightTime:'20:00',hours:24};
+  assert.deepEqual(['2026-11-29','2026-12-03','2026-12-04','2026-12-07','2026-12-31'].map(d=>personDay(p,d)),[1,1,0,1,1]);
+  assert.deepEqual(['2026-12-07','2026-12-08','2026-12-09','2026-12-13'].map(d=>personDay({...p,pattern:'week',week:'1010100'},d)),[1,0,1,0]);
+  assert.deepEqual(['2026-12-11','2026-12-12'].map(d=>personDay({...p,pattern:'5/2'},d)),[1,0]);
+  assert.deepEqual(['2026-12-01','2026-12-02','2026-12-03'].map(d=>personDay({...p,start:'2026-12-01',pattern:'custom',custom:'Д Н В'},d)),[1,2,0]);
+});
+test('people are optional, validated, and never touch money',()=>{
+  const d=data();assert.equal(validate(JSON.parse(JSON.stringify(d))).people,undefined);
+  const ok={id:'p',name:'Оля',color:'#d6873b',pattern:'2/2',start:'2026-12-01',time:'08:00',nightTime:'20:00',hours:12};
+  d.people=[ok];d.shifts=[s()];
+  assert.equal(validate(JSON.parse(JSON.stringify(d))).people.length,1);
+  assert.equal(summary(d,'2027-01').earned,400000);
+  for(const bad of [{hours:25},{name:''},{color:'red'},{pattern:'week',week:'0000000'},{pattern:'custom',custom:'X'},{pattern:'9/9'}])
+    assert.throws(()=>validate(JSON.parse(JSON.stringify({...d,people:[{...ok,...bad}]}))));
+  assert.throws(()=>validate(JSON.parse(JSON.stringify({...d,people:[ok,ok]}))),/близких/);
+});

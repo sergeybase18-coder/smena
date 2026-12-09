@@ -14,6 +14,7 @@
     <activity android:name=".AlarmActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
         android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity="ru.smenapay.app.alarm"
         android:theme="@android:style/Theme.Material.NoActionBar" android:screenOrientation="portrait"/>
+    <provider android:name=".ShareProvider" android:authorities="ru.smenapay.app.share" android:exported="false" android:grantUriPermissions="true"/>
     <receiver android:name=".AlarmReceiver" android:exported="false"/>
     <receiver android:name=".BootReceiver" android:exported="true">
       <intent-filter>

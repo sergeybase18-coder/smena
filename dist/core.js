@@ -205,7 +205,30 @@ export function validate(data) {
   for(const a of data.absences){
     if(!jobs.has(a.jobId)||!['vacation','sick','off','trip'].includes(a.type)||!dateOK(a.startDate)||!dateOK(a.endDate)||a.endDate<a.startDate||civil(a.endDate+'T00:00')-civil(a.startDate+'T00:00')>366*1440||typeof(a.note||'')!=='string'||(a.note||'').length>2000)throw Error('Проверьте период отсутствия');
   }
+  // Schedules of other people: view only, no money. Optional, so older backups stay valid.
+  if(data.people!==undefined){
+    if(!Array.isArray(data.people)||data.people.length>20)throw Error('Проверьте графики близких');
+    const ids=new Set();
+    for(const p of data.people){
+      if(!p||typeof p.id!=='string'||!p.id||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>60||!/^#[0-9a-f]{6}$/i.test(p.color)||!dateOK(p.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.nightTime)||!Number.isInteger(p.hours)||p.hours<1||p.hours>24)throw Error('Проверьте графики близких');
+      ids.add(p.id);personSeq(p);
+    }
+  }
   return data;
+}
+const PERSON_PATTERNS={'2/2':[1,1,0,0],'3/3':[1,1,1,0,0,0],'1/3':[1,0,0,0],'daynight':[1,2,0,0]};
+/** The repeating sequence of a person's schedule; weekly ones are Monday-based. 1 = day, 2 = night, 0 = off. */
+export function personSeq(p){
+  if(p.pattern==='5/2')return {weekly:true,seq:[1,1,1,1,1,0,0]};
+  if(p.pattern==='week'){if(!/^[01]{7}$/.test(p.week||'')||!p.week.includes('1'))throw Error('Проверьте дни недели');return {weekly:true,seq:p.week.split('').map(Number)};}
+  if(p.pattern==='custom'){const seq=String(p.custom||'').toUpperCase().replace(/[\s,;]+/g,'').split('').map(c=>({'Д':1,'Н':2,'В':0}[c]));if(!seq.length||seq.length>120||seq.some(x=>x===undefined)||!seq.some(Boolean))throw Error('Проверьте свой цикл');return {weekly:false,seq};}
+  if(!PERSON_PATTERNS[p.pattern])throw Error('Проверьте график');return {weekly:false,seq:PERSON_PATTERNS[p.pattern]};
+}
+/** Whether a person works on a date: 0 off, 1 day, 2 night; works before the first day too. */
+export function personDay(p,date){
+  const {weekly,seq}=personSeq(p),days=Math.round((civil(date+'T00:00')-civil(p.start+'T00:00'))/1440);
+  const i=weekly?(new Date(date+'T12:00').getDay()+6)%7:((days%seq.length)+seq.length)%seq.length;
+  return seq[i];
 }
 export const clone = x => JSON.parse(JSON.stringify(x));
 export function cycleDates(start, pattern, count) {

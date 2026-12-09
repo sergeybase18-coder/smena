@@ -230,6 +230,25 @@ public class MainActivity extends Activity {
             if (!m.isRequestPinAppWidgetSupported()) return false;
             return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, MonthWidget.class), null, null);
         }
+        /** Picture of the month from the page (PNG, base64) → system share sheet. */
+        @JavascriptInterface public void shareImage(String base64, String name) {
+            if (base64 == null || base64.length() > 12 * 1024 * 1024 || name == null || !name.matches("[A-Za-z0-9._-]{1,80}\\.png")) return;
+            runOnUiThread(() -> {
+                try {
+                    java.io.File dir = ShareProvider.dir(MainActivity.this);
+                    dir.mkdirs();
+                    java.io.File[] old = dir.listFiles();
+                    if (old != null) for (java.io.File f : old) f.delete();
+                    byte[] png = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, name))) { out.write(png); }
+                    Uri uri = ShareProvider.uriFor(name);
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(android.content.ClipData.newRawUri("", uri));
+                    startActivity(Intent.createChooser(send, "Поделиться графиком"));
+                } catch (Exception ignored) { }
+            });
+        }
         @JavascriptInterface public void shareText(String text) {
             if (text == null || text.length() > 100000) return;
             runOnUiThread(() -> {

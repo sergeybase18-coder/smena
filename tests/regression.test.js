@@ -36,3 +36,9 @@ test('build is current: SW cache id hashes the shell, offline file carries the f
   assert.ok(read('sw.js').toString().includes(`smena-v1.1.0-${h.digest('hex').slice(0,12)}`),'run scripts/prepare.py');
   assert.ok(offline.includes('replacingCorrupt')&&offline.includes('#toast.show .toast-action'),'run scripts/offline.py');
 });
+test('offline file: the bundled modules compile together (no clashing top-level names)',async()=>{
+  const {Script}=await import('node:vm');
+  const scripts=[...offline.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(x=>x.trim());
+  assert.ok(scripts.length);
+  for(const code of scripts)assert.doesNotThrow(()=>new Script(code));
+});
