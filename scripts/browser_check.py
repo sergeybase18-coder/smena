@@ -163,7 +163,7 @@ def year_and_theme_check(pw):
         p.click("[data-open-month='2026-11']")
         check("год: нажатие открывает месяц", "ноябрь" in p.locator(".month-switch strong").inner_text().lower())
         chip = p.evaluate("(()=>{const c=document.querySelector('.wide-cal .chip .cl-short');return c&&getComputedStyle(c).display!=='none'?c.textContent:''})()")
-        check("календарь на телефоне: короткие названия смен", chip in ("Дн", "Ноч", "Сут", "Подр"), chip)
+        check("календарь на телефоне: полные названия смен", chip in ("Дневная", "Ночная", "Сутки", "Подработка"), chip)
         p.click(".bottom-nav [data-nav=jobs]"); p.click("[data-action=person]")
         p.locator("#modal-form [name=name]").fill("Оля"); p.locator("#modal-form [name=pattern]").select_option("1/3")
         p.locator("#modal-form [name=start]").fill("2026-11-02")
