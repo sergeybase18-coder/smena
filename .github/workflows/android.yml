@@ -10,6 +10,9 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Release signing runs only when the owner has added the SMENA_KEY_PASSWORD secret.
+      HAS_KEY: ${{ secrets.SMENA_KEY_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,7 +34,7 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - name: Build debug APK
-        run: gradle -p android assembleDebug --no-daemon --stacktrace
+        run: gradle -p android assembleDebug lintVitalRelease --no-daemon --stacktrace
       - name: Check APK contents
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -43,7 +46,7 @@ jobs:
       - name: Name APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Smena-1.1-test-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Smena-1.5-test-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Smena-APK
@@ -61,3 +64,31 @@ jobs:
           gh release create test Smena-test.apk --prerelease --target "$GITHUB_SHA" \
             --title "Смена — тестовая сборка" \
             --notes "Тестовый APK (debug-подпись), сборка ${GITHUB_RUN_NUMBER}, коммит ${GITHUB_SHA::7}. Android 8.0+."
+      # Signed store build (RuStore). The key lives encrypted in android/release.p12.enc;
+      # it is decrypted only on the runner and deleted afterwards. Nothing is uploaded to any store.
+      - name: Build signed release (APK + AAB)
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          SMENA_KEY_PASSWORD: ${{ secrets.SMENA_KEY_PASSWORD }}
+        run: |
+          export SMENA_KEYSTORE="$RUNNER_TEMP/smena-release.p12"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in android/release.p12.enc -out "$SMENA_KEYSTORE" -pass env:SMENA_KEY_PASSWORD
+          gradle -p android assembleRelease bundleRelease --no-daemon
+          rm -f "$SMENA_KEYSTORE"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$bt/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          "$bt/apksigner" verify --print-certs "$apk" | grep -qi "997e0c64a9120e33e02ac0dcd1c4fce232122b2f0734665cd8acd569292a8235" || { echo "::error::wrong signing key"; exit 1; }
+          "$bt/aapt" dump badging "$apk" | head -2
+          mkdir -p store-out
+          cp "$apk" store-out/Smena-rustore.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab store-out/Smena-rustore.aab
+      - name: Update store-build release
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete rustore --cleanup-tag --yes || true
+          gh release create rustore store-out/Smena-rustore.apk store-out/Smena-rustore.aab --prerelease --target "$GITHUB_SHA" \
+            --title "Смена — сборка для RuStore" \
+            --notes "Подписана релизным ключом. Сборка ${GITHUB_RUN_NUMBER}, коммит ${GITHUB_SHA::7}. Для загрузки в RuStore Консоль."

@@ -1,4 +1,10 @@
 plugins { id 'com.android.application' }
+
+// Release signing: CI decrypts android/release.p12.enc with the SMENA_KEY_PASSWORD secret.
+// Without the secret only the debug build is possible; the key itself is never committed.
+def releaseStore = System.getenv('SMENA_KEYSTORE')
+def releasePass = System.getenv('SMENA_KEY_PASSWORD')
+
 android {
     namespace 'ru.smenapay.app'
     compileSdk 35
@@ -6,8 +12,29 @@ android {
         applicationId 'ru.smenapay.app'
         minSdk 26
         targetSdk 35
-        versionCode 8
-        versionName '1.5.0-test'
+        versionCode 9
+        versionName '1.5.0'
+    }
+    signingConfigs {
+        if (releaseStore && releasePass) {
+            release {
+                storeFile file(releaseStore)
+                storeType 'pkcs12'
+                storePassword releasePass
+                keyAlias 'smena'
+                keyPassword releasePass
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+    buildTypes {
+        debug { versionNameSuffix '-test' }
+        release {
+            minifyEnabled false
+            if (releaseStore && releasePass) signingConfig signingConfigs.release
+        }
     }
     sourceSets { main { assets.srcDirs = ['../../dist'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

@@ -7,3 +7,5 @@ android/local.properties
 *.keystore
 *.jks
 __pycache__/
+*.p12
+*.aab

@@ -206,6 +206,8 @@ def money_extras_check(pw):
         p.click(".bottom-nav [data-nav=settings]"); p.click("[data-companion=settings]")
         f.locator("[name=remindEnabled]").select_option("yes"); p.select_option("[data-label='Ночная']", "120"); f.locator("button[type=submit]").click()
         check("напоминание: у ночной смены своё время", p.evaluate("JSON.parse(localStorage['smena.real.v1']).reminders.byLabel['ночная']") == 120)
+        p.click(".bottom-nav [data-nav=settings]"); p.click("[data-action=privacy]"); pol = p.locator("#modal").inner_text()
+        check("политика конфиденциальности открывается в Настройках", "Политика конфиденциальности" in pol and "Как удалить данные" in pol and "${" not in pol)
         b.close()
     finally:
         server.terminate()
