@@ -37,7 +37,15 @@ def http(method, url, token=None, body=None):
 
 def load_key():
     from cryptography.hazmat.primitives import serialization
-    raw = os.environ["RUSTORE_PRIVATE_KEY"].strip()
+    raw = os.environ.get("RUSTORE_PRIVATE_KEY", "").strip()
+    kid = os.environ.get("RUSTORE_KEY_ID", "").strip()
+    # diagnostics without revealing the secrets: only lengths and character classes
+    print(f"secret check: KEY_ID length {len(kid)}, digits only: {kid.isdigit()}; "
+          f"PRIVATE_KEY length {len(raw)}, has PEM header: {'BEGIN' in raw}, "
+          f"base64 chars only: {bool(re.fullmatch(r'[A-Za-z0-9+/=\\s]*', raw))}")
+    if len(raw) < 500:
+        raise SystemExit("RUSTORE_PRIVATE_KEY looks empty or cut off (a real key is ~1600+ characters). "
+                         "Paste the whole private key from RuStore Console again.")
     if "BEGIN" in raw:
         return serialization.load_pem_private_key(raw.encode(), None)
     der = base64.b64decode(re.sub(r"\s+", "", raw))
