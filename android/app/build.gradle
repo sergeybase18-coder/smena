@@ -39,3 +39,9 @@ android {
     sourceSets { main { assets.srcDirs = ['../../dist'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies {
+    // RuStore Pay SDK: оплата «Смена Плюс»
+    implementation platform('ru.rustore.sdk:bom:2026.08.01')
+    implementation 'ru.rustore.sdk:pay'
+}
