@@ -20,7 +20,8 @@ import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Local, offline WebView shell. No network permission. Alarms, widget and sharing are native (see AlarmStore). */
+/** Local, offline WebView shell. The page itself never goes online; the network is used only by the RuStore Pay SDK
+ *  for «Смена Плюс» (see Plus). Alarms, widget and sharing are native (see AlarmStore). */
 public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -110,6 +111,18 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl(startUrl(getIntent()));
+        if (state == null) proceedPayIntent(getIntent());
+        Plus.refresh(this, this::plusChanged);
+    }
+    private void proceedPayIntent(Intent intent) {
+        try { ru.rustore.sdk.pay.RuStorePayClient.Companion.getInstance().getIntentInteractor().proceedIntent(intent, ru.rustore.sdk.pay.model.SdkTheme.LIGHT); } catch (Throwable ignored) {}
+    }
+    private void plusChanged(boolean changed, String message) {
+        runOnUiThread(() -> {
+            if (web == null || (!changed && message == null)) return;
+            String m = message == null ? "null" : org.json.JSONObject.quote(message);
+            web.evaluateJavascript("window.smenaPlusChanged && window.smenaPlusChanged(" + m + ")", null);
+        });
     }
     private String startUrl(Intent intent) {
         String id = intent == null ? null : intent.getStringExtra("shiftId");
@@ -118,12 +131,14 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        proceedPayIntent(intent);
         if (intent.getStringExtra("shiftId") != null) web.loadUrl(startUrl(intent));
     }
     @Override protected void onResume() {
         super.onResume();
         // Permissions may have changed in system settings: let the page redraw its status rows.
         if (web != null) web.evaluateJavascript("window.smenaNativeResumed && window.smenaNativeResumed()", null);
+        if (web != null) Plus.refresh(this, this::plusChanged);
     }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
@@ -145,6 +160,14 @@ public class MainActivity extends Activity {
             });
         }
         /** Schedule from the page: alarms before planned shifts, paydays and widget data. */
+        @JavascriptInterface public String plusStatus() { return Plus.status(MainActivity.this); }
+        @JavascriptInterface public void buyPlus(String id) {
+            boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            runOnUiThread(() -> Plus.buy(MainActivity.this, id, dark, MainActivity.this::plusChanged));
+        }
+        @JavascriptInterface public void restorePlus() {
+            runOnUiThread(() -> Plus.refresh(MainActivity.this, (changed, message) -> plusChanged(true, message != null ? message : "Покупок «Смена Плюс» не найдено")));
+        }
         @JavascriptInterface public void scheduleAlarms(String json) {
             if (json == null || json.length() > 512 * 1024) return;
             AlarmStore.save(getApplicationContext(), json);

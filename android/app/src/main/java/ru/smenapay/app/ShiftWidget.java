@@ -41,7 +41,12 @@ public class ShiftWidget extends AppWidgetProvider {
         for (int id : ids) {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_shift);
             v.setOnClickPendingIntent(R.id.widget_root, AlarmStore.openApp(c, next == null ? null : next.optString("id"), 9100 + id % 100));
-            if (next == null) {
+            if (AlarmStore.payload(c).optBoolean("locked")) {
+                v.setTextViewText(R.id.widget_title, "Смена Плюс");
+                v.setTextViewText(R.id.widget_day, "Виджет — в «Смена Плюс»");
+                v.setTextViewText(R.id.widget_time, "Откройте «Смену», чтобы подключить");
+                v.setViewVisibility(R.id.widget_job, View.GONE);
+            } else if (next == null) {
                 v.setTextViewText(R.id.widget_title, "Ближайшая смена");
                 v.setTextViewText(R.id.widget_day, "Нет смен по плану");
                 v.setTextViewText(R.id.widget_time, "Добавьте смену в «Смене»");

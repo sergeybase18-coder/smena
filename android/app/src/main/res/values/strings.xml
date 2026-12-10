@@ -3,4 +3,6 @@
   <string name="widget_description">Ближайшая смена: день, время и работа</string>
   <string name="month_widget_description">Месяц со сменами: дни окрашены цветом работы</string>
   <string name="weeks_widget_description">Эта и следующая неделя: смены и их цвета</string>
+    <string name="console_app_id" translatable="false">2063803265</string>
+    <string name="pay_scheme" translatable="false">ru.smenapay.app.rustore.scheme</string>
 </resources>
