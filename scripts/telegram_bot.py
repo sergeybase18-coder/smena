@@ -198,6 +198,10 @@ def main():
         raise SystemExit("TELEGRAM_BOT_TOKEN secret is missing")
     mode = sys.argv[1] if len(sys.argv) > 1 else "run"
     if mode == "setup":
+        me = tg("getMe") or {}
+        print(f"token belongs to bot @{me.get('username')} ({me.get('first_name')})")
+        wh = tg("getWebhookInfo") or {}
+        print(f"webhook: {wh.get('url') or 'none'}, pending updates: {wh.get('pending_update_count')}")
         for u in tg("getUpdates", timeout=0) or []:
             c = (u.get("message") or {}).get("chat") or {}
             if c:
