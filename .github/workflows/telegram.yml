@@ -1,0 +1,37 @@
+# Telegram bot for RuStore reviews: cards with buttons to the owner's chat; handles his presses.
+# Runs every 30 min in the daytime (Kaliningrad 07–23) and right after Claude's morning analysis.
+name: Telegram отзывы
+on:
+  schedule:
+    - cron: "*/30 5-21 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run или setup"
+        default: run
+permissions:
+  issues: write
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Подготовка
+        run: |
+          pip install --quiet cryptography
+          curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/ru_root.crt" || true
+          echo "RUSTORE_EXTRA_CA=$RUNNER_TEMP/ru_root.crt" >> "$GITHUB_ENV"
+      - name: Бот
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
+          RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
+        run: python3 scripts/telegram_bot.py ${{ github.event.inputs.mode || 'run' }}

@@ -164,7 +164,9 @@ def reply(number):
     if r.get("code") != "OK":
         raise SystemExit(f"RuStore refused: {r}")
     gh("issue", "comment", str(number), "--body", f"✅ Ответ отправлен в RuStore (id {r['body']['id']}):\n\n> {text}")
-    gh("issue", "edit", str(number), "--remove-label", LABEL_OK, "--add-label", LABEL_SENT)
+    subprocess.run(["gh", "label", "create", LABEL_SENT, "--color", "c2e0c6", "--force"], capture_output=True)
+    subprocess.run(["gh", "issue", "edit", str(number), "--add-label", LABEL_SENT], capture_output=True)
+    subprocess.run(["gh", "issue", "edit", str(number), "--remove-label", LABEL_OK], capture_output=True)
     print("reply sent")
 
 
