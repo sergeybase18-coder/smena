@@ -37,8 +37,10 @@ jobs:
         run: gradle -p android assembleDebug lintVitalRelease --no-daemon --stacktrace
       - name: List RuStore Pay SDK classes (temporary)
         run: |
-          for f in $(find ~/.gradle/caches -name "pay-*.aar" -o -name "*pay*.aar" | grep -i rustore | head -5); do echo "== $f"; unzip -p "$f" classes.jar > /tmp/c.jar; unzip -l /tmp/c.jar | awk '{print $4}' | grep -E "^ru/rustore/sdk/pay/[A-Za-z/]*\.class$" | grep -v '\$' | head -150; done
-          find ~/.gradle/caches -path "*rustore*" -name "*.pom" | head -30
+          find ~/.gradle/caches -path "*rustore*" \( -name "*.aar" -o -name "*.jar" \) | head -20
+          for f in $(find ~/.gradle/caches -name "*.jar" | xargs -I{} sh -c 'unzip -l {} 2>/dev/null | grep -q "ru/rustore/sdk/pay/RuStorePayClient" && echo {}' | head -3); do echo "== $f"; unzip -l "$f" | awk '{print $4}' | grep -E "^ru/rustore/sdk/pay/.*\.class$" | grep -v '\$[0-9]' | head -250; done
+          J=$(find ~/.gradle/caches -name "*.jar" | xargs -I{} sh -c 'unzip -l {} 2>/dev/null | grep -q "ru/rustore/sdk/pay/RuStorePayClient.class" && echo {}' | head -1)
+          [ -n "$J" ] && javap -cp "$J" ru.rustore.sdk.pay.RuStorePayClient 'ru.rustore.sdk.pay.RuStorePayClient$Companion' ru.rustore.sdk.pay.PurchaseInteractor ru.rustore.sdk.pay.IntentInteractor ru.rustore.sdk.pay.ProductInteractor || true
       - name: Check APK contents
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
