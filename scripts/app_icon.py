@@ -34,4 +34,7 @@ for q,px in [('mdpi',108),('hdpi',162),('xhdpi',216),('xxhdpi',324),('xxxhdpi',4
 </adaptive-icon>
 ''')
 (res/'values/ic_launcher.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_bg">#01160B</color></resources>\n')
+import base64,io
+buf=io.BytesIO();master(256,0.86).resize((128,128),Image.LANCZOS).save(buf,'PNG')
+(d/'icon.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128"><clipPath id="r"><rect width="128" height="128" rx="30"/></clipPath><image clip-path="url(#r)" width="128" height="128" href="data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()+'"/></svg>')
 print('icons built')
