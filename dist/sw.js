@@ -1,4 +1,4 @@
-const CACHE='smena-v1.1.0-2885bf34b568';
+const CACHE='smena-v1.1.0-e4306cfa203e';
 const ROOT=new URL('./',self.location.href);
 const ASSETS=['./','./index.html','./style.css','./app.js','./core.js','./reminders.js','./pwa.js','./icon.svg','./icon-192.png','./icon-512.png','./icon-maskable.png','./manifest.webmanifest'];
 const URLS=ASSETS.map(p=>new URL(p,ROOT).href);

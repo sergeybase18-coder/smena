@@ -1,4 +1,4 @@
-import {validate} from './core.js';
+import {validate,plusInfo} from './core.js';
 import {reminderOptions,reminderEvents,dueReminders,rememberReminder,leadFor} from './reminders.js';
 export const OFFLINE_BUNDLE=false;
 const pq=s=>document.querySelector(s);
@@ -9,6 +9,22 @@ let companion=null,registration=null,installOffer=null,audio=null,started=false,
 function cbutton(name,label){return `<button type="button" class="btn soft small" data-companion="${name}">${label}</button>`;}
 // Android app: the page hands its schedule to native alarms and the widget.
 const nativeApp=()=>typeof globalThis.Android?.scheduleAlarms==='function';
+const PLUS_KEY='smena.plus';
+const isoToday=()=>new Date().toLocaleDateString('sv-SE');
+function plusState(){try{return JSON.parse(localStorage.getItem(PLUS_KEY)||'null')||{};}catch{return {};}}
+function nativePlus(){try{return JSON.parse(globalThis.Android?.plusStatus?.()||'null');}catch{return null;}}
+/* Первый запуск версии с Плюсом: начинаем пробный месяц; у кого уже были записи — Плюс навсегда в подарок. */
+export function plusInit(){
+  if(!nativeApp())return;
+  const st=plusState();if(st.trialStart)return;
+  let had=false;try{const d=JSON.parse(localStorage.getItem('smena.real.v1')||'null');had=!!(d&&((d.jobs||[]).length||(d.shifts||[]).length));}catch{}
+  try{localStorage.setItem(PLUS_KEY,JSON.stringify({trialStart:isoToday(),early:had}));}catch{}
+}
+/* В браузере оплаты нет — там всё открыто. В приложении: покупка, подарок, пробный месяц или бесплатная версия. */
+export function plus(){return nativeApp()?plusInfo(plusState(),nativePlus(),isoToday()):{active:true,kind:'web'};}
+export function buyPlus(productId){try{globalThis.Android.buyPlus(productId);return true;}catch{return false;}}
+export function restorePlus(){try{globalThis.Android.restorePlus();return true;}catch{return false;}}
+
 let lastNative='';
 function nativeStatus(){try{return JSON.parse(globalThis.Android.status())||{};}catch{return {};}}
 export function syncNative(data,mode){
@@ -16,14 +32,15 @@ export function syncNative(data,mode){
   let r;try{r=reminderOptions(data.reminders);}catch{return;}
   const now=Date.now(),jobs=Object.fromEntries(data.jobs.map(j=>[j.id,j])),byStart=(a,b)=>a.start.localeCompare(b.start);
   const plan=data.shifts.filter(s=>s.status==='plan').sort(byStart);
-  const alarms=r.enabled?plan.filter(s=>leadFor(r,s.label)>=0&&Date.parse(s.start)-leadFor(r,s.label)*60000>now).slice(0,40).map(s=>({id:s.id,start:s.start,end:s.end,lead:leadFor(r,s.label),label:s.label,job:jobs[s.jobId]?.name||''})):[];
-  const quiet=r.quiet?plan.filter(s=>Date.parse(s.end)>now).slice(0,40).map(s=>({id:s.id,start:s.start,end:s.end})):[];
+  const open=plus().active;
+  const alarms=r.enabled&&open?plan.filter(s=>leadFor(r,s.label)>=0&&Date.parse(s.start)-leadFor(r,s.label)*60000>now).slice(0,40).map(s=>({id:s.id,start:s.start,end:s.end,lead:leadFor(r,s.label),label:s.label,job:jobs[s.jobId]?.name||''})):[];
+  const quiet=r.quiet&&open?plan.filter(s=>Date.parse(s.end)>now).slice(0,40).map(s=>({id:s.id,start:s.start,end:s.end})):[];
   const shifts=plan.filter(s=>Date.parse(s.end)>now).slice(0,20).map(s=>({id:s.id,start:s.start,end:s.end,label:s.label,job:jobs[s.jobId]?.name||''}));
-  const paydays=data.jobs.flatMap(j=>(j.paydays||[]).map(p=>({day:p.day,label:p.label,job:data.jobs.length>1?j.name:''})));
+  const paydays=!open?[]:data.jobs.flatMap(j=>(j.paydays||[]).map(p=>({day:p.day,label:p.label,job:data.jobs.length>1?j.name:''})));
   // Month widget: colour of each day (first shift's job), from 40 days back to 70 days ahead.
   const from=new Date(now-40*864e5).toLocaleDateString('sv-SE'),to=new Date(now+70*864e5).toLocaleDateString('sv-SE'),days={};
   for(const s of data.shifts){const d=s.start.slice(0,10);if(s.status==='cancelled'||d<from||d>to)continue;const night=s.label.toLowerCase().includes('ноч')||s.start.slice(11)>='18:00';const l=({'дневная':'Дн','ночная':'Ноч','сутки':'Сут','подработка':'Подр'})[s.label.trim().toLowerCase()]||s.label.trim().slice(0,5);if(!days[d])days[d]={c:jobs[s.jobId]?.color||'#71974f',n:night,l};else{days[d].n=days[d].n||night;days[d].l=days[d].l.endsWith('+')?days[d].l:days[d].l+'+';}}
-  const payload=JSON.stringify({enabled:r.enabled,lead:r.leadMinutes,sound:r.sound,alarms,shifts,paydays,days,quiet});
+  const payload=JSON.stringify({enabled:r.enabled&&open,lead:r.leadMinutes,sound:r.sound,alarms,shifts:open?shifts:[],paydays,days:open?days:{},quiet,locked:!open});
   if(payload===lastNative)return;lastNative=payload;
   try{globalThis.Android.scheduleAlarms(payload);}catch{}
 }
@@ -132,7 +149,10 @@ export function wireCompanion(context) {
       'n-weeks':()=>{if(!globalThis.Android.pinWeeksWidget?.())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена — две недели»');},
       'n-month':()=>{if(!globalThis.Android.pinMonthWidget?.())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена — месяц»');},
       'n-widget':()=>{if(!globalThis.Android.pinWidget())context.notify('Добавьте вручную: долгое нажатие на главном экране → Виджеты → «Смена»');}};
-    actions[button.dataset.companion]?.();
+    const k=button.dataset.companion;
+    // Будильники, тишина, виджеты и выгрузка в календарь — часть «Смена Плюс».
+    if(['settings','calendar','n-test','n-tone','n-quiet','n-weeks','n-month','n-widget'].includes(k)&&context.gate?.(k))return;
+    actions[k]?.();
   });
   syncNative(context.data,context.mode);
   refreshCompanion();if(!started){started=true;initCompanion();}

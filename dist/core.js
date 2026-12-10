@@ -278,3 +278,20 @@ export function calendarICS(data, month, jobId='all') {
   }
   return [...lines,'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
 }
+
+/* «Смена Плюс»: месяц всего бесплатно, потом календарь, график и расчёт по одной работе — бесплатно, остальное — Плюс. */
+export const TRIAL_DAYS=30;
+export const PLUS_PRODUCTS=[
+  {id:'smena_plus_year',title:'Год',price:'990 ₽',note:'82 ₽ в месяц — выгоднее всего',main:true},
+  {id:'smena_plus_month',title:'Месяц',price:'199 ₽',note:'в месяц, отмена в любой момент'},
+  {id:'smena_plus_forever',title:'Навсегда',price:'1 990 ₽',note:'один платёж, без подписки'}
+];
+export function plusInfo(state,native,todayIso){
+  if(native&&native.active)return {active:true,kind:'plus',product:String(native.product||'')};
+  if(state&&state.early)return {active:true,kind:'early'};
+  const start=state&&/^\d{4}-\d{2}-\d{2}$/.test(state.trialStart||'')?state.trialStart:null;
+  if(!start)return {active:true,kind:'trial',daysLeft:TRIAL_DAYS};
+  const used=Math.max(0,Math.round((Date.parse(todayIso+'T12:00')-Date.parse(start+'T12:00'))/864e5));
+  const left=TRIAL_DAYS-used;
+  return left>0?{active:true,kind:'trial',daysLeft:left}:{active:false,kind:'free',daysLeft:0};
+}

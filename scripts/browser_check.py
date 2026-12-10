@@ -223,6 +223,70 @@ def offline_file_check(pw):
     check("автономный HTML: Service Worker не регистрируется", p.evaluate("window.__swCalls === 0"))
     b.close()
 
+def plus_check(pw):
+    """«Смена Плюс» in the Android app (bridge mocked): trial, free tier, paywall, purchase, early users."""
+    server = serve(ROOT / "dist", 8134)
+    mock = """window.__plus = 'null'; window.__bought = null; window.__payload = null;
+window.Android = {scheduleAlarms(p){window.__payload=JSON.parse(p)}, status(){return JSON.stringify({notifications:true,exact:true,fullScreen:true,battery:true,tone:'Будильник',pinWidget:true,quiet:true})},
+  plusStatus(){return window.__plus}, buyPlus(id){window.__bought=id}, restorePlus(){}, isDarkMode(){return false}, setDarkTheme(){}, applyBars(){},
+  requestNotifications(){}, testAlarm(){}, pinWidget(){return true}, pinMonthWidget(){return true}, pinWeeksWidget(){return true}};"""
+    def page(b, plus_state, data=None):
+        ctx = b.new_context(locale="ru-RU", timezone_id="Europe/Moscow", viewport={"width": 411, "height": 860})
+        init = mock + f"localStorage.setItem('smena.mode','real');localStorage.setItem('smena.hints',JSON.stringify({{home:1,calendar:1,money:1,jobs:1,settings:1}}));"
+        if plus_state is not None: init += f"if(!localStorage.getItem('smena.plus'))localStorage.setItem('smena.plus',{json.dumps(json.dumps(plus_state))});"
+        if data is not None: init += f"if(!localStorage.getItem('smena.real.v1'))localStorage.setItem('smena.real.v1',{json.dumps(json.dumps(data))});"
+        ctx.add_init_script(init)
+        p = ctx.new_page(); p.set_default_timeout(6000); p.on("dialog", lambda d: d.accept())
+        p.goto("http://localhost:8134/"); p.wait_for_selector(".shell")
+        return p
+    try:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        # New install: trial starts today, not an early user.
+        p = page(b, None)
+        st = json.loads(p.evaluate("localStorage.getItem('smena.plus')") or "{}")
+        check("Плюс: новая установка — пробный месяц с сегодняшнего дня, без подарка", st.get("trialStart") == datetime.now().strftime("%Y-%m-%d") and st.get("early") is False, st)
+        f = p.locator("#modal-form"); f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("300"); f.locator("button[type=submit]").click(); p.wait_for_selector("[data-preset]"); p.click("#cancel-modal")
+        p.click(".bottom-nav [data-nav=settings]")
+        check("Плюс: в Настройках «Пробный месяц: … 30 дней»", "Пробный месяц" in p.locator(".plus-card").inner_text() and "30 дней" in p.locator(".plus-card").inner_text())
+        p.click(".bottom-nav [data-nav=jobs]"); p.evaluate("document.querySelector('[data-action=job]').click()")
+        check("Плюс: в пробный месяц вторая работа открывается без оплаты", "Смена Плюс" not in p.locator("#modal h2").inner_text())
+        data = p.evaluate("JSON.parse(localStorage.getItem('smena.real.v1'))")
+        p.context.close()
+        # Trial over (started 40 days ago), not early.
+        old = (datetime.now() - timedelta(days=40)).strftime("%Y-%m-%d")
+        p = page(b, {"trialStart": old, "early": False}, data)
+        p.click(".bottom-nav [data-nav=jobs]"); p.evaluate("document.querySelector('[data-action=job]').click()")
+        check("Плюс: после пробного месяца вторая работа → экран «Смена Плюс»", p.locator("#modal h2").inner_text() == "Смена Плюс" and p.locator("[data-buy]").count() == 3)
+        p.click("[data-buy=smena_plus_year]")
+        check("Плюс: кнопка «Год» вызывает оплату RuStore", p.evaluate("window.__bought") == "smena_plus_year")
+        p.click("#cancel-modal")
+        p.click(".bottom-nav [data-nav=calendar]"); p.evaluate("document.querySelector('[data-action=absence]').click()")
+        check("Плюс: отпуск/больничный закрыт", p.locator("#modal h2").inner_text() == "Смена Плюс"); p.click("#cancel-modal")
+        p.click(".topbar [data-action=shift]")
+        check("Плюс: новая смена остаётся бесплатной", p.locator("#modal h2").inner_text() != "Смена Плюс"); p.click("#cancel-modal")
+        p.click(".bottom-nav [data-nav=money]")
+        check("Плюс: деньги и расчёт остаются бесплатными", p.locator(".money-stats, .stat").count() > 0 and p.locator("#modal[open]").count() == 0)
+        p.click(".bottom-nav [data-nav=settings]"); p.evaluate("document.querySelector('[data-companion=settings]').click()")
+        check("Плюс: настройка будильника закрыта", p.locator("#modal h2").inner_text() == "Смена Плюс"); p.click("#cancel-modal")
+        pl = p.evaluate("window.__payload")
+        check("Плюс: без Плюса будильники и виджеты не получают данных", pl is not None and pl.get("locked") is True and pl.get("alarms") == [] and pl.get("shifts") == [], {k: pl.get(k) for k in ("locked", "enabled")} if pl else None)
+        p.click(".bottom-nav [data-nav=home]")
+        check("Плюс: на Обзоре баннер «Пробный месяц закончился»", "Пробный месяц закончился" in p.locator(".plus-banner").inner_text())
+        p.evaluate("window.__plus = JSON.stringify({active:true,product:'smena_plus_year'}); window.smenaPlusChanged('Смена Плюс подключена')")
+        p.click(".bottom-nav [data-nav=jobs]"); p.evaluate("document.querySelector('[data-action=job]').click()")
+        check("Плюс: после оплаты вторая работа открывается", p.locator("#modal h2").inner_text() != "Смена Плюс"); p.click("#cancel-modal")
+        p.click(".bottom-nav [data-nav=home]")
+        check("Плюс: после оплаты баннера нет, будильники снова получают данные", p.locator(".plus-banner").count() == 0 and p.evaluate("window.__payload.locked") is False)
+        p.context.close()
+        # Early user: data existed before the Plus version → gift.
+        p = page(b, None, data)
+        st = json.loads(p.evaluate("localStorage.getItem('smena.plus')") or "{}")
+        p.click(".bottom-nav [data-nav=settings]")
+        check("Плюс: у кого были записи до этой версии — Плюс навсегда в подарок", st.get("early") is True and "подарок" in p.locator(".plus-card").inner_text())
+        b.close()
+    finally:
+        server.terminate()
+
 with sync_playwright() as pw:
     server = serve(ROOT / "dist", 8130)
     try:
@@ -231,7 +295,7 @@ with sync_playwright() as pw:
         results.append("STOP " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
     finally:
         server.terminate()
-    for fn in (update_check, year_and_theme_check, money_extras_check, offline_file_check):
+    for fn in (update_check, year_and_theme_check, money_extras_check, plus_check, offline_file_check):
         try: fn(pw)
         except Exception as ex: results.append(f"STOP {fn.__name__}: " + " ".join(l.strip() for l in str(ex).splitlines()[:3]))
 print("\n".join(results))
