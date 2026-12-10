@@ -1,0 +1,56 @@
+# RuStore reviews bot. Reads reviews into issues every morning; sends a reply ONLY when the owner
+# adds the «ответ-одобрен» label to the issue. Never changes the app or uploads anything to the store.
+name: RuStore отзывы
+on:
+  schedule:
+    - cron: "37 3 * * *"   # каждый день ≈05:37 по Калининграду
+  workflow_dispatch:
+  issues:
+    types: [labeled]
+permissions:
+  issues: write
+  contents: read
+concurrency:
+  group: rustore-reviews
+  cancel-in-progress: false
+jobs:
+  fetch:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Подготовка
+        run: |
+          pip install --quiet cryptography
+          # корневой сертификат Минцифры нужен для домена public-api-m.rustore.ru
+          curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/ru_root.crt" || true
+          echo "RUSTORE_EXTRA_CA=$RUNNER_TEMP/ru_root.crt" >> "$GITHUB_ENV"
+      - name: Забрать отзывы
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
+          RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
+        run: python3 scripts/rustore_reviews.py fetch
+  reply:
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'ответ-одобрен' &&
+      github.actor == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'RuStore-отзыв')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Подготовка
+        run: |
+          pip install --quiet cryptography
+          # корневой сертификат Минцифры нужен для домена public-api-m.rustore.ru
+          curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/ru_root.crt" || true
+          echo "RUSTORE_EXTRA_CA=$RUNNER_TEMP/ru_root.crt" >> "$GITHUB_ENV"
+      - name: Отправить одобренный ответ
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
+          RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
+        run: python3 scripts/rustore_reviews.py reply ${{ github.event.issue.number }}
