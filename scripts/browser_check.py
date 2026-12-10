@@ -244,7 +244,7 @@ window.Android = {scheduleAlarms(p){window.__payload=JSON.parse(p)}, status(){re
         # New install: trial starts today, not an early user.
         p = page(b, None)
         st = json.loads(p.evaluate("localStorage.getItem('smena.plus')") or "{}")
-        check("Плюс: новая установка — пробный месяц с сегодняшнего дня, без подарка", st.get("trialStart") == datetime.now().strftime("%Y-%m-%d") and st.get("early") is False, st)
+        check("Плюс: новая установка — пробный месяц с сегодняшнего дня", st.get("trialStart") == datetime.now().strftime("%Y-%m-%d"), st)
         f = p.locator("#modal-form"); f.locator("[name=name]").fill("Склад"); f.locator("[name=rate]").fill("300"); f.locator("button[type=submit]").click(); p.wait_for_selector("[data-preset]"); p.click("#cancel-modal")
         p.click(".bottom-nav [data-nav=settings]")
         check("Плюс: в Настройках «Пробный месяц: … 30 дней»", "Пробный месяц" in p.locator(".plus-card").inner_text() and "30 дней" in p.locator(".plus-card").inner_text())
@@ -278,11 +278,11 @@ window.Android = {scheduleAlarms(p){window.__payload=JSON.parse(p)}, status(){re
         p.click(".bottom-nav [data-nav=home]")
         check("Плюс: после оплаты баннера нет, будильники снова получают данные", p.locator(".plus-banner").count() == 0 and p.evaluate("window.__payload.locked") is False)
         p.context.close()
-        # Early user: data existed before the Plus version → gift.
+        # Existing records before the Plus version: no gift, the trial month starts.
         p = page(b, None, data)
         st = json.loads(p.evaluate("localStorage.getItem('smena.plus')") or "{}")
         p.click(".bottom-nav [data-nav=settings]")
-        check("Плюс: у кого были записи до этой версии — Плюс навсегда в подарок", st.get("early") is True and "подарок" in p.locator(".plus-card").inner_text())
+        check("Плюс: у старых пользователей тоже пробный месяц, без подарка", "early" not in st and st.get("trialStart") and "Пробный месяц" in p.locator(".plus-card").inner_text())
         b.close()
     finally:
         server.terminate()

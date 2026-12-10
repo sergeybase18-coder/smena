@@ -317,13 +317,12 @@ function calendarICS(data, month, jobId='all') {
 /* «Смена Плюс»: месяц всего бесплатно, потом календарь, график и расчёт по одной работе — бесплатно, остальное — Плюс. */
 const TRIAL_DAYS=30;
 const PLUS_PRODUCTS=[
-  {id:'smena_plus_year',title:'Год',price:'990 ₽',note:'82 ₽ в месяц — выгоднее всего',main:true},
-  {id:'smena_plus_month',title:'Месяц',price:'199 ₽',note:'в месяц, отмена в любой момент'},
-  {id:'smena_plus_forever',title:'Навсегда',price:'1 990 ₽',note:'один платёж, без подписки'}
+  {id:'smena_plus_year',title:'Год',price:'800 ₽',note:'67 ₽ в месяц — выгоднее всего',main:true},
+  {id:'smena_plus_month',title:'Месяц',price:'180 ₽',note:'в месяц, отмена в любой момент'},
+  {id:'smena_plus_forever',title:'Навсегда',price:'1 800 ₽',note:'один платёж, без подписки'}
 ];
 function plusInfo(state,native,todayIso){
   if(native&&native.active)return {active:true,kind:'plus',product:String(native.product||'')};
-  if(state&&state.early)return {active:true,kind:'early'};
   const start=state&&/^\d{4}-\d{2}-\d{2}$/.test(state.trialStart||'')?state.trialStart:null;
   if(!start)return {active:true,kind:'trial',daysLeft:TRIAL_DAYS};
   const used=Math.max(0,Math.round((Date.parse(todayIso+'T12:00')-Date.parse(start+'T12:00'))/864e5));
@@ -366,12 +365,11 @@ const PLUS_KEY='smena.plus';
 const isoToday=()=>new Date().toLocaleDateString('sv-SE');
 function plusState(){try{return JSON.parse(localStorage.getItem(PLUS_KEY)||'null')||{};}catch{return {};}}
 function nativePlus(){try{return JSON.parse(globalThis.Android?.plusStatus?.()||'null');}catch{return null;}}
-/* Первый запуск версии с Плюсом: начинаем пробный месяц; у кого уже были записи — Плюс навсегда в подарок. */
+/* Первый запуск версии с Плюсом: начинается пробный месяц со всеми функциями. */
 function plusInit(){
   if(!nativeApp())return;
   const st=plusState();if(st.trialStart)return;
-  let had=false;try{const d=JSON.parse(localStorage.getItem('smena.real.v1')||'null');had=!!(d&&((d.jobs||[]).length||(d.shifts||[]).length));}catch{}
-  try{localStorage.setItem(PLUS_KEY,JSON.stringify({trialStart:isoToday(),early:had}));}catch{}
+  try{localStorage.setItem(PLUS_KEY,JSON.stringify({trialStart:isoToday()}));}catch{}
 }
 /* В браузере оплаты нет — там всё открыто. В приложении: покупка, подарок, пробный месяц или бесплатная версия. */
 function plus(){return nativeApp()?plusInfo(plusState(),nativePlus(),isoToday()):{active:true,kind:'web'};}
@@ -665,17 +663,17 @@ function openModal(title,body,save,buttons=''){
 function formError(message){$('#form-error').textContent=message;$('#form-error').classList.add('show');$('#form-error').scrollIntoView({block:'nearest',behavior:'smooth'});}
 const PLUS_FEATURES=['Будильник перед сменой — даже на заблокированном экране','«Тишина в смену» и своё время сигнала для ночных','Виджеты на главный экран','Несколько работ и подработки','Графики близких и общие выходные','Отпуск и больничный','Табель, выгрузка в календарь, печать и картинка графика'];
 const GATE_TEXT={absence:'Отпуск и больничный',ics:'Выгрузка в календарь телефона',calendar:'Выгрузка в календарь телефона',print:'Печать и PDF',csv:'Табель',share:'Картинка графика',person:'Графики близких',job:'Несколько работ',settings:'Будильник перед сменой','n-test':'Будильник перед сменой','n-tone':'Будильник перед сменой','n-quiet':'Тишина в смену','n-weeks':'Виджеты','n-month':'Виджеты','n-widget':'Виджеты'};
-function plusLine(p=plus()){return p.kind==='plus'?'Смена Плюс подключена. Спасибо!':p.kind==='early'?'Плюс навсегда — подарок за то, что вы с нами с самого начала':p.kind==='trial'?`Пробный месяц: всё открыто ещё ${p.daysLeft} ${plural(p.daysLeft,'день','дня','дней')}`:p.kind==='web'?'В браузерной версии всё открыто':'Бесплатная версия: календарь, график и расчёт зарплаты по одной работе';}
+function plusLine(p=plus()){return p.kind==='plus'?'Смена Плюс подключена. Спасибо!':p.kind==='trial'?`Пробный месяц: всё открыто ещё ${p.daysLeft} ${plural(p.daysLeft,'день','дня','дней')}`:p.kind==='web'?'В браузерной версии всё открыто':'Бесплатная версия: календарь, график и расчёт зарплаты по одной работе';}
 function plural(n,a,b,c){const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c;}
 /* Возвращает true, если функция закрыта и показан экран Плюса. */
 function gate(what){const p=plus();if(p.active)return false;paywall(GATE_TEXT[what]||'');return true;}
-function paywall(feature=''){const p=plus();const open=p.kind==='plus'||p.kind==='early';
+function paywall(feature=''){const p=plus();const open=p.kind==='plus';
   openModal('Смена Плюс',`<div class="plus-box">${feature?`<p class="plus-lock">${ic('shield')} «${e(feature)}» — в «Смена Плюс»</p>`:''}<p class="modal-summary">${e(plusLine(p))}</p><ul class="plus-list">${PLUS_FEATURES.map(f=>`<li>${e(f)}</li>`).join('')}</ul><p class="section-note">Бесплатно навсегда: календарь, автоматический график и расчёт зарплаты по одной работе. Без рекламы.</p>${open?'':`<div class="plus-plans">${PLUS_PRODUCTS.map(x=>`<button type="button" class="plus-plan ${x.main?'main':''}" data-buy="${x.id}"><b>${e(x.title)}</b><strong>${e(x.price)}</strong><small>${e(x.note)}</small></button>`).join('')}</div><p class="section-note">Оплата через RuStore: карта, СБП, SberPay. Подписку можно отменить в RuStore в любой момент.</p>`}</div>`,null,open?'':'<button type="button" class="btn ghost small" id="restore-plus">Восстановить покупки</button>');
   modal.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{if(!buyPlus(b.dataset.buy))formError('Оплата доступна в приложении из RuStore');});
   $('#restore-plus')?.addEventListener('click',()=>{if(restorePlus())notify('Проверяем покупки в RuStore…');else formError('Проверка покупок доступна в приложении из RuStore');});
 }
 window.smenaPlusChanged=(msg)=>{if(modal.open&&$('.plus-box'))modal.close();render();if(msg)notify(msg);};
-function plusCard(){const p=plus();if(p.kind==='web')return '';return `<section class="card plus-card"><div class="card-head"><h2>Смена Плюс</h2><span class="badge">${p.kind==='plus'||p.kind==='early'?'Подключена':p.kind==='trial'?'Пробный месяц':'Бесплатная'}</span></div><div class="setting-row"><div><strong>${e(plusLine(p))}</strong><p>Будильники, виджеты, несколько работ, графики близких, отпуск и табель.</p></div><button class="btn ${p.active&&p.kind!=='trial'?'ghost':'primary'} small" data-action="plus">${p.kind==='plus'||p.kind==='early'?'Что входит':'Подключить'}</button></div></section>`;}
+function plusCard(){const p=plus();if(p.kind==='web')return '';return `<section class="card plus-card"><div class="card-head"><h2>Смена Плюс</h2><span class="badge">${p.kind==='plus'?'Подключена':p.kind==='trial'?'Пробный месяц':'Бесплатная'}</span></div><div class="setting-row"><div><strong>${e(plusLine(p))}</strong><p>Будильники, виджеты, несколько работ, графики близких, отпуск и табель.</p></div><button class="btn ${p.active&&p.kind!=='trial'?'ghost':'primary'} small" data-action="plus">${p.kind==='plus'?'Что входит':'Подключить'}</button></div></section>`;}
 function plusBanner(){const p=plus();if(mode!=='real'||!((p.kind==='trial'&&p.daysLeft<=5)||p.kind==='free'))return '';return `<div class="hint-card plus-banner" role="note"><div><strong>${ic('spark')} ${p.kind==='free'?'Пробный месяц закончился':`Пробный месяц: осталось ${p.daysLeft} ${plural(p.daysLeft,'день','дня','дней')}`}</strong><p>${p.kind==='free'?'Календарь, график и зарплата остаются бесплатными. Будильники, виджеты и остальное — в «Смена Плюс».':'Потом календарь, график и зарплата останутся бесплатными, а будильники, виджеты и остальное — в «Смена Плюс».'}</p></div><button class="btn primary small" data-action="plus">Смена Плюс</button></div>`;}
 const field=(label,content,full=false)=>`<label class="field ${full?'full':''}">${label}${content}</label>`;
 function requireJob(){if(!data.jobs.length){jobModal();notify('Сначала добавьте работу и ставку');return false;}return true;}

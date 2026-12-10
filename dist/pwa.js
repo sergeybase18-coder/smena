@@ -13,12 +13,11 @@ const PLUS_KEY='smena.plus';
 const isoToday=()=>new Date().toLocaleDateString('sv-SE');
 function plusState(){try{return JSON.parse(localStorage.getItem(PLUS_KEY)||'null')||{};}catch{return {};}}
 function nativePlus(){try{return JSON.parse(globalThis.Android?.plusStatus?.()||'null');}catch{return null;}}
-/* Первый запуск версии с Плюсом: начинаем пробный месяц; у кого уже были записи — Плюс навсегда в подарок. */
+/* Первый запуск версии с Плюсом: начинается пробный месяц со всеми функциями. */
 export function plusInit(){
   if(!nativeApp())return;
   const st=plusState();if(st.trialStart)return;
-  let had=false;try{const d=JSON.parse(localStorage.getItem('smena.real.v1')||'null');had=!!(d&&((d.jobs||[]).length||(d.shifts||[]).length));}catch{}
-  try{localStorage.setItem(PLUS_KEY,JSON.stringify({trialStart:isoToday(),early:had}));}catch{}
+  try{localStorage.setItem(PLUS_KEY,JSON.stringify({trialStart:isoToday()}));}catch{}
 }
 /* В браузере оплаты нет — там всё открыто. В приложении: покупка, подарок, пробный месяц или бесплатная версия. */
 export function plus(){return nativeApp()?plusInfo(plusState(),nativePlus(),isoToday()):{active:true,kind:'web'};}

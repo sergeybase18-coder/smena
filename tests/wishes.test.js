@@ -119,7 +119,7 @@ test('Android: each alarm carries its own lead; quiet hours follow planned shift
   delete globalThis.Android;
 });
 import {plusInfo,TRIAL_DAYS,PLUS_PRODUCTS} from '../dist/core.js';
-test('Смена Плюс: пробный месяц, бесплатная версия, покупка, подарок', ()=>{
+test('Смена Плюс: пробный месяц, бесплатная версия, покупка', ()=>{
   assert.equal(TRIAL_DAYS,30);
   assert.deepEqual(plusInfo({},null,'2027-01-10'),{active:true,kind:'trial',daysLeft:30});
   assert.deepEqual(plusInfo({trialStart:'2027-01-01'},null,'2027-01-10'),{active:true,kind:'trial',daysLeft:21});
@@ -128,6 +128,5 @@ test('Смена Плюс: пробный месяц, бесплатная ве�
   assert.equal(plusInfo({trialStart:'2027-03-01'},null,'2027-01-10').daysLeft,30,'часы ушли назад — не больше 30 дней');
   assert.deepEqual(plusInfo({trialStart:'2026-01-01'},{active:true,product:'smena_plus_year'},'2027-01-10'),{active:true,kind:'plus',product:'smena_plus_year'});
   assert.equal(plusInfo({trialStart:'2026-01-01'},{active:false},'2027-01-10').kind,'free');
-  assert.equal(plusInfo({trialStart:'2026-01-01',early:true},null,'2027-01-10').kind,'early');
   assert.deepEqual(PLUS_PRODUCTS.map(p=>p.id).sort(),['smena_plus_forever','smena_plus_month','smena_plus_year']);
 });
