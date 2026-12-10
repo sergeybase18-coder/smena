@@ -2,7 +2,7 @@ import {uid,money,decimal,civil,isoMinute,minutes,shiftAmount,monthParts,rateAt,
 import {companionCard,wireCompanion} from './pwa.js';
 
 /* policy:begin */
-const SUPPORT_EMAIL='sergeybase@mail.com';
+const SUPPORT_EMAIL='sergeybase@mail.ru';
 const POLICY_DATE='9 декабря 2026 г.';
 const POLICY=`<p>Действует с ${POLICY_DATE} Приложение «Смена» (далее — приложение) выпускает ИП Горобец Сергей Александрович (далее — разработчик).</p>
 <h3>1. Коротко</h3>
