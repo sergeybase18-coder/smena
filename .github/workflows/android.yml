@@ -37,10 +37,9 @@ jobs:
         run: gradle -p android assembleDebug lintVitalRelease --no-daemon --stacktrace
       - name: List RuStore Pay SDK classes (temporary)
         run: |
-          find ~/.gradle/caches -path "*rustore*" \( -name "*.aar" -o -name "*.jar" \) | head -20
-          for f in $(find ~/.gradle/caches -name "*.jar" | xargs -I{} sh -c 'unzip -l {} 2>/dev/null | grep -q "ru/rustore/sdk/pay/RuStorePayClient" && echo {}' | head -3); do echo "== $f"; unzip -l "$f" | awk '{print $4}' | grep -E "^ru/rustore/sdk/pay/.*\.class$" | grep -v '\$[0-9]' | head -250; done
-          J=$(find ~/.gradle/caches -name "*.jar" | xargs -I{} sh -c 'unzip -l {} 2>/dev/null | grep -q "ru/rustore/sdk/pay/RuStorePayClient.class" && echo {}' | head -1)
-          [ -n "$J" ] && javap -cp "$J" ru.rustore.sdk.pay.RuStorePayClient 'ru.rustore.sdk.pay.RuStorePayClient$Companion' ru.rustore.sdk.pay.PurchaseInteractor ru.rustore.sdk.pay.IntentInteractor ru.rustore.sdk.pay.ProductInteractor || true
+          CP=$(find ~/.gradle/caches/*/transforms -path "*transformed*" -name "*.jar" | grep -E "pay-|core-|reactive-" | tr '\n' ':')
+          for f in $(echo $CP | tr ':' ' '); do unzip -l "$f" | awk '{print $4}' | grep -E "^ru/rustore/sdk/(pay/model|core/tasks)/[A-Za-z]*(\$[A-Za-z]+)?\.class$" ; done | sort -u | head -200
+          javap -cp "$CP" ru.rustore.sdk.pay.model.ProductId ru.rustore.sdk.pay.model.ProductPurchaseParams ru.rustore.sdk.pay.model.Purchase ru.rustore.sdk.pay.model.ProductPurchase ru.rustore.sdk.pay.model.SubscriptionPurchase ru.rustore.sdk.pay.model.ProductPurchaseStatus ru.rustore.sdk.pay.model.SubscriptionPurchaseStatus ru.rustore.sdk.pay.model.PurchaseStatus ru.rustore.sdk.pay.model.SdkTheme ru.rustore.sdk.pay.model.PreferredPurchaseType ru.rustore.sdk.pay.model.ProductPurchaseResult ru.rustore.sdk.core.tasks.Task ru.rustore.sdk.core.tasks.OnSuccessListener ru.rustore.sdk.core.tasks.OnFailureListener ru.rustore.sdk.pay.model.ProductType ru.rustore.sdk.pay.model.PurchaseAvailabilityResult 2>&1 | head -400 || true
       - name: Check APK contents
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
