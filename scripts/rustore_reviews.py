@@ -145,14 +145,9 @@ def fetch():
         if len(items) < 100:
             break
     print(f"new reviews: {new}, changed: {changed}")
-    total = len(known) + new
     if new or changed:
         notify(f"📥 «Смена»: новых отзывов в RuStore — {new}, изменённых — {changed}. "
-               "Разбираю, карточки с ответами придут сюда в течение часа.")
-    else:
-        notify(f"✅ Утренняя проверка RuStore: новых отзывов по «Смене» нет "
-               f"(всего получено за всё время: {total}). Бот работает.")
-
+               "Скоро пришлю карточки с разбором и черновиками ответов.")
 
 def notify(text):
     """Short status line to the owner's Telegram (if the bot is set up)."""
