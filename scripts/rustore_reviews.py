@@ -145,6 +145,31 @@ def fetch():
         if len(items) < 100:
             break
     print(f"new reviews: {new}, changed: {changed}")
+    total = len(known) + new
+    if new or changed:
+        notify(f"📥 «Смена»: новых отзывов в RuStore — {new}, изменённых — {changed}. "
+               "Разбираю, карточки с ответами придут сюда в течение часа.")
+    else:
+        notify(f"✅ Утренняя проверка RuStore: новых отзывов по «Смене» нет "
+               f"(всего получено за всё время: {total}). Бот работает.")
+
+
+def notify(text):
+    """Short status line to the owner's Telegram (if the bot is set up)."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    try:
+        chat = json.load(open(os.path.join(os.path.dirname(__file__), "telegram.json")))["chat_id"]
+    except Exception:
+        chat = None
+    if not token or not chat:
+        return
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage",
+                                 data=json.dumps({"chat_id": chat, "text": text}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=30).read()
+    except Exception as e:
+        print("telegram notify failed:", e)
 
 
 def reply(number):
